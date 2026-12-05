@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from collections.abc import Callable
@@ -25,6 +26,8 @@ class StoreLike(Protocol):
 class ClientLike(Protocol):
     def tables(self) -> list[dict[str, object]]: ...
 
+    def columns(self, table: str) -> list[dict[str, object]]: ...
+
     def close(self) -> None: ...
 
 
@@ -42,6 +45,13 @@ def create_app(
     app = typer.Typer(no_args_is_help=True)
     auth_app = typer.Typer(no_args_is_help=True)
     app.add_typer(auth_app, name="auth")
+
+    def _authenticated_client(profile: str) -> ClientLike:
+        credential = store_factory(profile).resolve()
+        if credential is None:
+            typer.echo(f"Not authenticated for profile {profile}", err=True)
+            raise typer.Exit(code=3)
+        return client_builder(profile, credential.api_key)
 
     @auth_app.command("login")
     def auth_login(
@@ -77,6 +87,29 @@ def create_app(
     ) -> None:
         store_factory(profile).delete()
         typer.echo(f"Removed credentials for profile {profile}")
+
+    @app.command("tables")
+    def tables_command(
+        profile: Annotated[str, typer.Option("--profile")] = "dev",
+    ) -> None:
+        client = _authenticated_client(profile)
+        try:
+            tables = client.tables()
+        finally:
+            client.close()
+        typer.echo(json.dumps(tables, ensure_ascii=False, separators=(",", ":")))
+
+    @app.command("columns")
+    def columns_command(
+        table: Annotated[str, typer.Argument()],
+        profile: Annotated[str, typer.Option("--profile")] = "dev",
+    ) -> None:
+        client = _authenticated_client(profile)
+        try:
+            columns = client.columns(table)
+        finally:
+            client.close()
+        typer.echo(json.dumps(columns, ensure_ascii=False, separators=(",", ":")))
 
     return app
 

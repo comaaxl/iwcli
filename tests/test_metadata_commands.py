@@ -1,0 +1,65 @@
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import typer
+from typer.testing import CliRunner
+
+from intelli_warehouse_cli.app import create_app
+from intelli_warehouse_cli.credentials import Credential
+
+
+class Store:
+    def resolve(self) -> Credential:
+        return Credential(api_key="key-1", source="keychain")
+
+    def save(self, api_key: str) -> None:
+        pass
+
+    def delete(self) -> None:
+        pass
+
+
+class Client:
+    def __init__(self) -> None:
+        self.tables_calls = 0
+        self.columns_calls: list[str] = []
+
+    def tables(self) -> list[dict[str, Any]]:
+        self.tables_calls += 1
+        return [{"schema": "dwa", "table_name": "orders"}]
+
+    def columns(self, table: str) -> list[dict[str, Any]]:
+        self.columns_calls.append(table)
+        return [{"column_name": "order_id", "data_type": "bigint"}]
+
+    def close(self) -> None:
+        pass
+
+
+def _app(client: Client) -> typer.Typer:
+    return create_app(
+        client_factory=lambda profile, api_key: client,
+        credential_store_factory=lambda profile: Store(),
+    )
+
+
+def test_tables_command_outputs_json() -> None:
+    client = Client()
+
+    result = CliRunner().invoke(_app(client), ["tables"])
+
+    assert result.exit_code == 0
+    assert json.loads(result.output) == [{"schema": "dwa", "table_name": "orders"}]
+    assert client.tables_calls == 1
+
+
+def test_columns_command_passes_qualified_table() -> None:
+    client = Client()
+
+    result = CliRunner().invoke(_app(client), ["columns", "dwa.orders"])
+
+    assert result.exit_code == 0
+    assert json.loads(result.output) == [{"column_name": "order_id", "data_type": "bigint"}]
+    assert client.columns_calls == ["dwa.orders"]

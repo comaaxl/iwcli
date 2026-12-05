@@ -37,6 +37,9 @@ class FakeClient:
         self.calls += 1
         return []
 
+    def columns(self, table: str) -> list[dict[str, Any]]:
+        return []
+
     def close(self) -> None:
         self.closed = True
 

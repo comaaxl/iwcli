@@ -10,6 +10,8 @@ from urllib.parse import quote
 
 import httpx
 
+from intelli_warehouse_cli.errors import raise_for_status
+
 
 class WarehouseClient:
     def __init__(
@@ -38,13 +40,13 @@ class WarehouseClient:
 
     def tables(self) -> list[dict[str, Any]]:
         response = self._http.get("/api/v1/tables")
-        response.raise_for_status()
+        raise_for_status(response)
         return cast(list[dict[str, Any]], response.json()["tables"])
 
     def columns(self, table: str) -> list[dict[str, Any]]:
         encoded_table = quote(table, safe=".")
         response = self._http.get(f"/api/v1/tables/{encoded_table}/columns")
-        response.raise_for_status()
+        raise_for_status(response)
         return cast(list[dict[str, Any]], response.json()["columns"])
 
     def query(
@@ -60,7 +62,7 @@ class WarehouseClient:
         if query_id is not None:
             payload["query_id"] = query_id
         response = self._http.post("/api/v1/query", json=payload)
-        response.raise_for_status()
+        raise_for_status(response)
         return cast(dict[str, Any], response.json())
 
     def query_stream(
@@ -76,14 +78,14 @@ class WarehouseClient:
         if query_id is not None:
             payload["query_id"] = query_id
         with self._http.stream("POST", "/api/v1/query/stream", json=payload) as response:
-            response.raise_for_status()
+            raise_for_status(response)
             for line in response.iter_lines():
                 if line:
                     yield json.loads(line)
 
     def cancel(self, query_id: str) -> bool:
         response = self._http.post("/api/v1/query/cancel", json={"query_id": query_id})
-        response.raise_for_status()
+        raise_for_status(response)
         return bool(response.json()["cancelled"])
 
     def create_download(
@@ -97,12 +99,12 @@ class WarehouseClient:
         if vars is not None:
             payload["vars"] = dict(vars)
         response = self._http.post("/api/v1/download", json=payload)
-        response.raise_for_status()
+        raise_for_status(response)
         return cast(dict[str, Any], response.json())
 
     def download_file(self, url: str, output_path: Path) -> None:
         with self._http.stream("GET", url) as response:
-            response.raise_for_status()
+            raise_for_status(response)
             with output_path.open("wb") as output:
                 for chunk in response.iter_bytes():
                     output.write(chunk)

@@ -35,19 +35,23 @@ class WarehouseClient:
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
+        client_headers = {
+            "X-Warehouse-Client-Name": client_name,
+            "X-Warehouse-Client-Version": client_version,
+            "X-Warehouse-Client-Platform": client_platform,
+        }
         self._http = httpx.Client(
             base_url=self.base_url,
             headers={
                 "Authorization": f"Bearer {api_key}",
-                "X-Warehouse-Client-Name": client_name,
-                "X-Warehouse-Client-Version": client_version,
-                "X-Warehouse-Client-Platform": client_platform,
+                **client_headers,
             },
             timeout=timeout,
             transport=transport,
         )
         self._download_http = httpx.Client(
             base_url=self.base_url,
+            headers=client_headers,
             timeout=timeout,
             transport=transport,
         )

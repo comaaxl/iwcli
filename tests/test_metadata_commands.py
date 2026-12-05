@@ -34,6 +34,15 @@ class Client:
         self.columns_calls.append(table)
         return [{"column_name": "order_id", "data_type": "bigint"}]
 
+    def query(
+        self,
+        sql: str,
+        *,
+        vars: dict[str, Any] | None = None,
+        query_id: str | None = None,
+    ) -> dict[str, Any]:
+        return {}
+
     def close(self) -> None:
         pass
 

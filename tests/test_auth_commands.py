@@ -40,6 +40,15 @@ class FakeClient:
     def columns(self, table: str) -> list[dict[str, Any]]:
         return []
 
+    def query(
+        self,
+        sql: str,
+        *,
+        vars: dict[str, Any] | None = None,
+        query_id: str | None = None,
+    ) -> dict[str, Any]:
+        return {}
+
     def close(self) -> None:
         self.closed = True
 

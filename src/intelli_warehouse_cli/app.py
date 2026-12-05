@@ -6,13 +6,16 @@ import json
 import os
 import sys
 from collections.abc import Callable
+from pathlib import Path
 from typing import Annotated, Protocol
 
 import typer
 
 from intelli_warehouse_cli.client import WarehouseClient
 from intelli_warehouse_cli.credentials import Credential, CredentialStore
+from intelli_warehouse_cli.output import render_compact_json, render_csv, render_table
 from intelli_warehouse_cli.profiles import resolve_profile
+from intelli_warehouse_cli.vars import VarsError, load_vars
 
 
 class StoreLike(Protocol):
@@ -27,6 +30,14 @@ class ClientLike(Protocol):
     def tables(self) -> list[dict[str, object]]: ...
 
     def columns(self, table: str) -> list[dict[str, object]]: ...
+
+    def query(
+        self,
+        sql: str,
+        *,
+        vars: dict[str, object] | None = None,
+        query_id: str | None = None,
+    ) -> dict[str, object]: ...
 
     def close(self) -> None: ...
 
@@ -44,7 +55,9 @@ def create_app(
     client_builder = client_factory or _build_client
     app = typer.Typer(no_args_is_help=True)
     auth_app = typer.Typer(no_args_is_help=True)
+    query_app = typer.Typer(no_args_is_help=True)
     app.add_typer(auth_app, name="auth")
+    app.add_typer(query_app, name="query")
 
     def _authenticated_client(profile: str) -> ClientLike:
         credential = store_factory(profile).resolve()
@@ -111,6 +124,31 @@ def create_app(
             client.close()
         typer.echo(json.dumps(columns, ensure_ascii=False, separators=(",", ":")))
 
+    @query_app.command("run")
+    def query_run(
+        sql: Annotated[str | None, typer.Option("--sql")] = None,
+        sql_file: Annotated[Path | None, typer.Option("--file")] = None,
+        use_stdin: Annotated[bool, typer.Option("--stdin")] = False,
+        output_format: Annotated[str, typer.Option("--format")] = "json",
+        variables: Annotated[list[str] | None, typer.Option("--var")] = None,
+        vars_file: Annotated[Path | None, typer.Option("--vars-file")] = None,
+        profile: Annotated[str, typer.Option("--profile")] = "dev",
+    ) -> None:
+        statement = _read_sql(sql=sql, sql_file=sql_file, use_stdin=use_stdin)
+        try:
+            var_values = load_vars(variables or [], vars_file=vars_file)
+        except VarsError as exc:
+            raise typer.BadParameter(str(exc)) from exc
+
+        client = _authenticated_client(profile)
+        try:
+            result = client.query(statement, vars=var_values or None)
+        finally:
+            client.close()
+
+        rendered = _render_query_result(output_format, result)
+        typer.echo(rendered, nl=not rendered.endswith("\n"))
+
     return app
 
 
@@ -120,3 +158,32 @@ def _build_client(profile_name: str, api_key: str) -> WarehouseClient:
         base_url=profile.base_url,
         api_key=api_key,
     )
+
+
+def _read_sql(*, sql: str | None, sql_file: Path | None, use_stdin: bool) -> str:
+    selected = sum(value is not None and value != "" for value in (sql, sql_file)) + int(use_stdin)
+    if selected > 1:
+        raise typer.BadParameter("Use only one of --sql, --file, or --stdin")
+    if sql_file is not None:
+        try:
+            statement = sql_file.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise typer.BadParameter(f"Unable to read SQL file: {sql_file}") from exc
+    elif sql is not None:
+        statement = sql
+    else:
+        statement = sys.stdin.read()
+    statement = statement.strip()
+    if not statement:
+        raise typer.BadParameter("SQL must not be empty")
+    return statement
+
+
+def _render_query_result(output_format: str, result: dict[str, object]) -> str:
+    if output_format == "json":
+        return render_compact_json(result)
+    if output_format == "csv":
+        return render_csv(result)
+    if output_format == "table":
+        return render_table(result)
+    raise typer.BadParameter("Unsupported format. Choose json, csv, or table")

@@ -1,0 +1,110 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import typer
+from typer.testing import CliRunner
+
+from intelli_warehouse_cli.app import create_app
+from intelli_warehouse_cli.credentials import Credential
+
+
+class Store:
+    def resolve(self) -> Credential:
+        return Credential(api_key="key-1", source="keychain")
+
+    def save(self, api_key: str) -> None:
+        pass
+
+    def delete(self) -> None:
+        pass
+
+
+class Client:
+    def __init__(self) -> None:
+        self.queries: list[dict[str, Any]] = []
+
+    def tables(self) -> list[dict[str, Any]]:
+        return []
+
+    def columns(self, table: str) -> list[dict[str, Any]]:
+        return []
+
+    def query(self, sql: str, *, vars: dict[str, Any] | None = None, query_id: str | None = None) -> dict[str, Any]:
+        self.queries.append({"sql": sql, "vars": vars, "query_id": query_id})
+        return {
+            "columns": ["employee_no"],
+            "column_types": ["text"],
+            "rows": [["E001"]],
+            "row_count": 1,
+            "max_rows": 100,
+            "truncated": False,
+        }
+
+    def close(self) -> None:
+        pass
+
+
+def _app(client: Client) -> typer.Typer:
+    return create_app(
+        client_factory=lambda profile, api_key: client,
+        credential_store_factory=lambda profile: Store(),
+    )
+
+
+def test_query_run_accepts_inline_sql_and_emits_compact_json() -> None:
+    client = Client()
+
+    result = CliRunner().invoke(
+        _app(client),
+        [
+            "query",
+            "run",
+            "--sql",
+            "SELECT employee_no FROM hr.employees",
+            "--format",
+            "json",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert json.loads(result.output)["rows"] == [["E001"]]
+    assert client.queries[0]["sql"] == "SELECT employee_no FROM hr.employees"
+
+
+def test_query_run_accepts_sql_file_and_csv_output(tmp_path: Path) -> None:
+    sql_file = tmp_path / "query.sql"
+    sql_file.write_text("SELECT employee_no FROM hr.employees", encoding="utf-8")
+    client = Client()
+
+    result = CliRunner().invoke(
+        _app(client),
+        ["query", "run", "--file", str(sql_file), "--format", "csv"],
+    )
+
+    assert result.exit_code == 0
+    assert result.output == "employee_no\nE001\n"
+
+
+def test_query_run_accepts_stdin_sql_and_typed_vars() -> None:
+    client = Client()
+
+    result = CliRunner().invoke(
+        _app(client),
+        [
+            "query",
+            "run",
+            "--stdin",
+            "--format",
+            "json",
+            "--var",
+            "active=true",
+        ],
+        input="SELECT * FROM hr.employees WHERE active = ${active}\n",
+    )
+
+    assert result.exit_code == 0
+    assert client.queries[0]["sql"] == "SELECT * FROM hr.employees WHERE active = ${active}"
+    assert client.queries[0]["vars"] == {"active": True}

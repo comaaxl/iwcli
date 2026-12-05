@@ -1,0 +1,168 @@
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+
+import httpx
+
+from intelli_warehouse_cli.client import WarehouseClient
+
+
+def _client(handler: Callable[[httpx.Request], httpx.Response]) -> WarehouseClient:
+    return WarehouseClient(
+        base_url="http://warehouse.test",
+        api_key="api-key-1",
+        client_name="iwcli",
+        client_version="0.1.0",
+        client_platform="macos-arm64",
+        transport=httpx.MockTransport(handler),
+    )
+
+
+def test_client_fetches_tables_with_bearer_and_client_headers() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert request.url == httpx.URL("http://warehouse.test/api/v1/tables")
+        assert request.headers["authorization"] == "Bearer api-key-1"
+        assert request.headers["x-warehouse-client-name"] == "iwcli"
+        assert request.headers["x-warehouse-client-version"] == "0.1.0"
+        assert request.headers["x-warehouse-client-platform"] == "macos-arm64"
+        return httpx.Response(200, json={"tables": [{"schema": "dwa", "table_name": "orders"}]})
+
+    tables = _client(handler).tables()
+
+    assert tables == [{"schema": "dwa", "table_name": "orders"}]
+
+
+def test_client_fetches_columns_for_qualified_table() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert request.url == httpx.URL("http://warehouse.test/api/v1/tables/dwa.orders/columns")
+        return httpx.Response(
+            200,
+            json={"table": "dwa.orders", "columns": [{"column_name": "order_id", "data_type": "bigint"}]},
+        )
+
+    columns = _client(handler).columns("dwa.orders")
+
+    assert columns == [{"column_name": "order_id", "data_type": "bigint"}]
+
+
+def test_client_runs_compact_query_with_typed_vars_and_query_id() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert request.url == httpx.URL("http://warehouse.test/api/v1/query")
+        assert json.loads(request.content) == {
+            "sql": "SELECT * FROM hr.employees WHERE active = ${active}",
+            "vars": {"active": True},
+            "query_id": "q-1",
+        }
+        return httpx.Response(
+            200,
+            json={
+                "columns": ["employee_no"],
+                "column_types": ["text"],
+                "rows": [["E001"]],
+                "row_count": 1,
+                "max_rows": 100,
+                "truncated": False,
+            },
+        )
+
+    result = _client(handler).query(
+        "SELECT * FROM hr.employees WHERE active = ${active}",
+        vars={"active": True},
+        query_id="q-1",
+    )
+
+    assert result["rows"] == [["E001"]]
+
+
+def test_client_parses_query_stream_ndjson_records() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert request.url == httpx.URL("http://warehouse.test/api/v1/query/stream")
+        assert json.loads(request.content) == {
+            "sql": "SELECT employee_no FROM hr.employees",
+            "query_id": "q-stream-1",
+        }
+        return httpx.Response(
+            200,
+            headers={"Content-Type": "application/x-ndjson"},
+            text=(
+                '{"type":"meta","columns":["employee_no"],"column_types":["text"],"max_rows":100}\n'
+                '["E001"]\n'
+                '{"type":"end","row_count":1,"truncated":false}\n'
+            ),
+        )
+
+    records = list(
+        _client(handler).query_stream(
+            "SELECT employee_no FROM hr.employees",
+            query_id="q-stream-1",
+        )
+    )
+
+    assert records == [
+        {"type": "meta", "columns": ["employee_no"], "column_types": ["text"], "max_rows": 100},
+        ["E001"],
+        {"type": "end", "row_count": 1, "truncated": False},
+    ]
+
+
+def test_client_cancels_query_by_id() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert request.url == httpx.URL("http://warehouse.test/api/v1/query/cancel")
+        assert json.loads(request.content) == {"query_id": "q-cancel-1"}
+        return httpx.Response(200, json={"cancelled": True})
+
+    cancelled = _client(handler).cancel("q-cancel-1")
+
+    assert cancelled is True
+
+
+def test_client_creates_download_export() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert request.url == httpx.URL("http://warehouse.test/api/v1/download")
+        assert json.loads(request.content) == {
+            "sql": "SELECT employee_no FROM hr.employees",
+            "file_format": "csv",
+            "vars": {"active": True},
+        }
+        return httpx.Response(
+            200,
+            json={
+                "status": "ready",
+                "download_url": "http://warehouse.test/portal/download/token-1",
+                "row_count": 3,
+                "format": "csv",
+                "expires_in": 600,
+            },
+        )
+
+    result = _client(handler).create_download(
+        "SELECT employee_no FROM hr.employees",
+        file_format="csv",
+        vars={"active": True},
+    )
+
+    assert result["download_url"].endswith("/portal/download/token-1")
+
+
+def test_client_downloads_export_file(tmp_path: Path) -> None:
+    output = tmp_path / "result.csv"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert request.url == httpx.URL("http://warehouse.test/portal/download/token-1")
+        return httpx.Response(200, content=b"employee_no\nE001\n")
+
+    _client(handler).download_file(
+        "http://warehouse.test/portal/download/token-1",
+        output,
+    )
+
+    assert output.read_bytes() == b"employee_no\nE001\n"

@@ -213,3 +213,48 @@ def test_query_run_cancels_generated_query_id_on_ctrl_c() -> None:
     assert result.exit_code == 130
     assert client.queries[0]["query_id"] == "q-generated"
     assert client.cancelled == ["q-generated"]
+
+
+def test_query_run_refuses_existing_output_without_force(tmp_path: Path) -> None:
+    output = tmp_path / "result.csv"
+    output.write_text("old", encoding="utf-8")
+
+    result = CliRunner().invoke(
+        _app(Client()),
+        [
+            "query",
+            "run",
+            "--sql",
+            "SELECT employee_no FROM hr.employees",
+            "--format",
+            "csv",
+            "--output",
+            str(output),
+        ],
+    )
+
+    assert result.exit_code == 7
+    assert output.read_text(encoding="utf-8") == "old"
+
+
+def test_query_run_force_overwrites_output_atomically(tmp_path: Path) -> None:
+    output = tmp_path / "result.csv"
+    output.write_text("old", encoding="utf-8")
+
+    result = CliRunner().invoke(
+        _app(Client()),
+        [
+            "query",
+            "run",
+            "--sql",
+            "SELECT employee_no FROM hr.employees",
+            "--format",
+            "csv",
+            "--output",
+            str(output),
+            "--force",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert output.read_text(encoding="utf-8") == "employee_no\nE001\n"

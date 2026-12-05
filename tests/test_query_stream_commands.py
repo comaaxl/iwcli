@@ -130,3 +130,24 @@ def test_query_stream_cancels_on_ctrl_c() -> None:
 
     assert result.exit_code == 130
     assert client.cancelled == ["q-stream-generated"]
+
+
+def test_query_stream_refuses_existing_output_without_force(tmp_path: Path) -> None:
+    output = tmp_path / "result.ndjson"
+    output.write_text("old", encoding="utf-8")
+    client = Client([])
+
+    result = CliRunner().invoke(
+        _app(client),
+        [
+            "query",
+            "stream",
+            "--sql",
+            "SELECT employee_no FROM hr.employees",
+            "--output",
+            str(output),
+        ],
+    )
+
+    assert result.exit_code == 7
+    assert output.read_text(encoding="utf-8") == "old"

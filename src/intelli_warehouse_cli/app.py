@@ -8,7 +8,7 @@ import sys
 from collections.abc import Callable, Iterator
 from contextlib import suppress
 from pathlib import Path
-from typing import Annotated, Any, NoReturn, Protocol
+from typing import Annotated, Any, NoReturn, Protocol, TextIO
 from uuid import uuid4
 
 import typer
@@ -16,6 +16,7 @@ import typer
 from intelli_warehouse_cli.client import WarehouseClient
 from intelli_warehouse_cli.credentials import Credential, CredentialStore
 from intelli_warehouse_cli.errors import ApiError, exit_code_for
+from intelli_warehouse_cli.files import atomic_output
 from intelli_warehouse_cli.output import (
     render_compact_json,
     render_csv,
@@ -165,6 +166,8 @@ def create_app(
         variables: Annotated[list[str] | None, typer.Option("--var")] = None,
         vars_file: Annotated[Path | None, typer.Option("--vars-file")] = None,
         query_id: Annotated[str | None, typer.Option("--query-id")] = None,
+        output_path: Annotated[Path | None, typer.Option("--output")] = None,
+        force: Annotated[bool, typer.Option("--force")] = False,
         profile: Annotated[str, typer.Option("--profile")] = "dev",
     ) -> None:
         statement = _read_sql(sql=sql, sql_file=sql_file, use_stdin=use_stdin)
@@ -190,7 +193,16 @@ def create_app(
 
         selected_format = output_format or ("table" if is_tty() else "ndjson")
         rendered = _render_query_result(selected_format, result)
-        typer.echo(rendered, nl=not rendered.endswith("\n"))
+        if output_path is None:
+            typer.echo(rendered, nl=not rendered.endswith("\n"))
+        else:
+            try:
+                with atomic_output(output_path, force=force) as output:
+                    output.write(rendered)
+                    if not rendered.endswith("\n"):
+                        output.write("\n")
+            except (FileExistsError, OSError) as exc:
+                _report_file_error(exc)
 
     @query_app.command("stream")
     def query_stream(
@@ -198,6 +210,7 @@ def create_app(
         sql_file: Annotated[Path | None, typer.Option("--file")] = None,
         use_stdin: Annotated[bool, typer.Option("--stdin")] = False,
         output_path: Annotated[Path | None, typer.Option("--output")] = None,
+        force: Annotated[bool, typer.Option("--force")] = False,
         variables: Annotated[list[str] | None, typer.Option("--var")] = None,
         vars_file: Annotated[Path | None, typer.Option("--vars-file")] = None,
         query_id: Annotated[str | None, typer.Option("--query-id")] = None,
@@ -209,26 +222,27 @@ def create_app(
         except VarsError as exc:
             raise typer.BadParameter(str(exc)) from exc
 
+        if output_path is not None and output_path.exists() and not force:
+            _report_file_error(FileExistsError(f"Output file already exists: {output_path}"))
+
         client = _authenticated_client(profile)
         effective_query_id = query_id or new_query_id()
-        output_handle = output_path.open("w", encoding="utf-8") if output_path is not None else None
         stream_error = False
         try:
             try:
-                for record in client.query_stream(
+                records = client.query_stream(
                     statement,
                     vars=var_values or None,
                     query_id=effective_query_id,
-                ):
-                    line = render_ndjson_record(record) + "\n"
-                    if output_handle is None:
-                        sys.stdout.write(line)
-                        sys.stdout.flush()
-                    else:
-                        output_handle.write(line)
-                        output_handle.flush()
-                    if isinstance(record, dict) and record.get("type") == "error":
-                        stream_error = True
+                )
+                if output_path is None:
+                    stream_error = _write_stream_records(records, None)
+                else:
+                    try:
+                        with atomic_output(output_path, force=force) as output:
+                            stream_error = _write_stream_records(records, output)
+                    except (FileExistsError, OSError) as exc:
+                        _report_file_error(exc)
             except ApiError as exc:
                 _report_api_error(exc)
             except KeyboardInterrupt:
@@ -237,8 +251,6 @@ def create_app(
                 typer.echo("Query cancelled", err=True)
                 raise typer.Exit(code=130) from None
         finally:
-            if output_handle is not None:
-                output_handle.close()
             client.close()
         if stream_error:
             raise typer.Exit(code=5)
@@ -289,3 +301,23 @@ def _report_api_error(error: ApiError) -> NoReturn:
     request_suffix = f" request_id={error.request_id}" if error.request_id else ""
     typer.echo(f"{error.code}: {error.detail}{request_suffix}", err=True)
     raise typer.Exit(code=exit_code_for(error))
+
+
+def _report_file_error(error: OSError) -> NoReturn:
+    typer.echo(str(error), err=True)
+    raise typer.Exit(code=7)
+
+
+def _write_stream_records(records: Iterator[Any], output: TextIO | None) -> bool:
+    stream_error = False
+    for record in records:
+        line = render_ndjson_record(record) + "\n"
+        if output is None:
+            sys.stdout.write(line)
+            sys.stdout.flush()
+        else:
+            output.write(line)
+            output.flush()
+        if isinstance(record, dict) and record.get("type") == "error":
+            stream_error = True
+    return stream_error

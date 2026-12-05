@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -54,15 +54,24 @@ class Client:
     ) -> Iterator[Any]:
         return iter(())
 
+    def cancel(self, query_id: str) -> bool:
+        return True
+
     def close(self) -> None:
         pass
 
 
-def _app(client: Client, *, stdout_is_tty: bool = False) -> typer.Typer:
+def _app(
+    client: Client,
+    *,
+    stdout_is_tty: bool = False,
+    query_id_factory: Callable[[], str] | None = None,
+) -> typer.Typer:
     return create_app(
         client_factory=lambda profile, api_key: client,
         credential_store_factory=lambda profile: Store(),
         stdout_is_tty=lambda: stdout_is_tty,
+        query_id_factory=query_id_factory,
     )
 
 
@@ -173,3 +182,34 @@ def test_query_run_writes_api_errors_only_to_stderr() -> None:
     assert result.exit_code == 4
     assert result.stdout == ""
     assert "sql_not_readonly" in result.stderr
+
+
+def test_query_run_cancels_generated_query_id_on_ctrl_c() -> None:
+    class InterruptingClient(Client):
+        def __init__(self) -> None:
+            super().__init__()
+            self.cancelled: list[str] = []
+
+        def query(
+            self,
+            sql: str,
+            *,
+            vars: dict[str, Any] | None = None,
+            query_id: str | None = None,
+        ) -> dict[str, Any]:
+            self.queries.append({"sql": sql, "vars": vars, "query_id": query_id})
+            raise KeyboardInterrupt
+
+        def cancel(self, query_id: str) -> bool:
+            self.cancelled.append(query_id)
+            return True
+
+    client = InterruptingClient()
+    result = CliRunner().invoke(
+        _app(client, query_id_factory=lambda: "q-generated"),
+        ["query", "run", "--sql", "SELECT employee_no FROM hr.employees"],
+    )
+
+    assert result.exit_code == 130
+    assert client.queries[0]["query_id"] == "q-generated"
+    assert client.cancelled == ["q-generated"]

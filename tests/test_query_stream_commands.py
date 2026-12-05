@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +27,7 @@ class Client:
     def __init__(self, records: list[Any]) -> None:
         self.records = records
         self.stream_calls: list[dict[str, Any]] = []
+        self.cancelled: list[str] = []
 
     def tables(self) -> list[dict[str, Any]]:
         return []
@@ -47,14 +48,19 @@ class Client:
         self.stream_calls.append({"sql": sql, "vars": vars, "query_id": query_id})
         yield from self.records
 
+    def cancel(self, query_id: str) -> bool:
+        self.cancelled.append(query_id)
+        return True
+
     def close(self) -> None:
         pass
 
 
-def _app(client: Client) -> typer.Typer:
+def _app(client: Client, *, query_id_factory: Callable[[], str] | None = None) -> typer.Typer:
     return create_app(
         client_factory=lambda profile, api_key: client,
         credential_store_factory=lambda profile: Store(),
+        query_id_factory=query_id_factory,
     )
 
 
@@ -101,3 +107,26 @@ def test_query_stream_writes_ndjson_to_output_file(tmp_path: Path) -> None:
 
     assert result.exit_code == 0
     assert [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()] == client.records
+
+
+def test_query_stream_cancels_on_ctrl_c() -> None:
+    class InterruptingClient(Client):
+        def query_stream(
+            self,
+            sql: str,
+            *,
+            vars: dict[str, Any] | None = None,
+            query_id: str | None = None,
+        ) -> Iterator[Any]:
+            self.stream_calls.append({"sql": sql, "vars": vars, "query_id": query_id})
+            yield {"type": "meta", "columns": ["employee_no"], "column_types": ["text"], "max_rows": 100}
+            raise KeyboardInterrupt
+
+    client = InterruptingClient([])
+    result = CliRunner().invoke(
+        _app(client, query_id_factory=lambda: "q-stream-generated"),
+        ["query", "stream", "--sql", "SELECT employee_no FROM hr.employees"],
+    )
+
+    assert result.exit_code == 130
+    assert client.cancelled == ["q-stream-generated"]

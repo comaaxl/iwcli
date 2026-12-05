@@ -6,8 +6,10 @@ import json
 import os
 import sys
 from collections.abc import Callable, Iterator
+from contextlib import suppress
 from pathlib import Path
 from typing import Annotated, Any, NoReturn, Protocol
+from uuid import uuid4
 
 import typer
 
@@ -54,6 +56,8 @@ class ClientLike(Protocol):
         query_id: str | None = None,
     ) -> Iterator[Any]: ...
 
+    def cancel(self, query_id: str) -> bool: ...
+
     def close(self) -> None: ...
 
 
@@ -66,10 +70,12 @@ def create_app(
     client_factory: ClientFactory | None = None,
     credential_store_factory: StoreFactory | None = None,
     stdout_is_tty: Callable[[], bool] | None = None,
+    query_id_factory: Callable[[], str] | None = None,
 ) -> typer.Typer:
     store_factory = credential_store_factory or (lambda profile: CredentialStore(profile=profile))
     client_builder = client_factory or _build_client
     is_tty = stdout_is_tty or sys.stdout.isatty
+    new_query_id = query_id_factory or (lambda: f"cli-{uuid4().hex}")
     app = typer.Typer(no_args_is_help=True)
     auth_app = typer.Typer(no_args_is_help=True)
     query_app = typer.Typer(no_args_is_help=True)
@@ -158,6 +164,7 @@ def create_app(
         output_format: Annotated[str | None, typer.Option("--format")] = None,
         variables: Annotated[list[str] | None, typer.Option("--var")] = None,
         vars_file: Annotated[Path | None, typer.Option("--vars-file")] = None,
+        query_id: Annotated[str | None, typer.Option("--query-id")] = None,
         profile: Annotated[str, typer.Option("--profile")] = "dev",
     ) -> None:
         statement = _read_sql(sql=sql, sql_file=sql_file, use_stdin=use_stdin)
@@ -167,11 +174,17 @@ def create_app(
             raise typer.BadParameter(str(exc)) from exc
 
         client = _authenticated_client(profile)
+        effective_query_id = query_id or new_query_id()
         try:
             try:
-                result = client.query(statement, vars=var_values or None)
+                result = client.query(statement, vars=var_values or None, query_id=effective_query_id)
             except ApiError as exc:
                 _report_api_error(exc)
+            except KeyboardInterrupt:
+                with suppress(Exception):
+                    client.cancel(effective_query_id)
+                typer.echo("Query cancelled", err=True)
+                raise typer.Exit(code=130) from None
         finally:
             client.close()
 
@@ -187,6 +200,7 @@ def create_app(
         output_path: Annotated[Path | None, typer.Option("--output")] = None,
         variables: Annotated[list[str] | None, typer.Option("--var")] = None,
         vars_file: Annotated[Path | None, typer.Option("--vars-file")] = None,
+        query_id: Annotated[str | None, typer.Option("--query-id")] = None,
         profile: Annotated[str, typer.Option("--profile")] = "dev",
     ) -> None:
         statement = _read_sql(sql=sql, sql_file=sql_file, use_stdin=use_stdin)
@@ -196,11 +210,16 @@ def create_app(
             raise typer.BadParameter(str(exc)) from exc
 
         client = _authenticated_client(profile)
+        effective_query_id = query_id or new_query_id()
         output_handle = output_path.open("w", encoding="utf-8") if output_path is not None else None
         stream_error = False
         try:
             try:
-                for record in client.query_stream(statement, vars=var_values or None):
+                for record in client.query_stream(
+                    statement,
+                    vars=var_values or None,
+                    query_id=effective_query_id,
+                ):
                     line = render_ndjson_record(record) + "\n"
                     if output_handle is None:
                         sys.stdout.write(line)
@@ -212,6 +231,11 @@ def create_app(
                         stream_error = True
             except ApiError as exc:
                 _report_api_error(exc)
+            except KeyboardInterrupt:
+                with suppress(Exception):
+                    client.cancel(effective_query_id)
+                typer.echo("Query cancelled", err=True)
+                raise typer.Exit(code=130) from None
         finally:
             if output_handle is not None:
                 output_handle.close()

@@ -59,6 +59,9 @@ class FakeClient:
     ) -> Iterator[Any]:
         return iter(())
 
+    def cancel(self, query_id: str) -> bool:
+        return True
+
     def close(self) -> None:
         self.closed = True
 

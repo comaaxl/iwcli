@@ -3,14 +3,23 @@
 from __future__ import annotations
 
 import json
+import platform
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any, cast
-from urllib.parse import quote
+from urllib.parse import quote, urljoin, urlsplit
 
 import httpx
 
-from intelli_warehouse_cli.errors import raise_for_status
+from intelli_warehouse_cli.errors import StreamProtocolError, raise_for_status
+from intelli_warehouse_cli.version import __version__
+
+
+def detect_client_platform() -> str:
+    system = platform.system().lower()
+    machine = platform.machine().lower()
+    arch = "arm64" if machine in {"arm64", "aarch64"} else "x64" if machine in {"x86_64", "amd64"} else machine
+    return f"{system}-{arch}"
 
 
 class WarehouseClient:
@@ -20,8 +29,8 @@ class WarehouseClient:
         base_url: str,
         api_key: str,
         client_name: str = "iwcli",
-        client_version: str = "0.1.0",
-        client_platform: str = "unknown",
+        client_version: str = __version__,
+        client_platform: str = detect_client_platform(),
         timeout: float = 120.0,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
@@ -34,6 +43,11 @@ class WarehouseClient:
                 "X-Warehouse-Client-Version": client_version,
                 "X-Warehouse-Client-Platform": client_platform,
             },
+            timeout=timeout,
+            transport=transport,
+        )
+        self._download_http = httpx.Client(
+            base_url=self.base_url,
             timeout=timeout,
             transport=transport,
         )
@@ -79,9 +93,42 @@ class WarehouseClient:
             payload["query_id"] = query_id
         with self._http.stream("POST", "/api/v1/query/stream", json=payload) as response:
             raise_for_status(response)
+            saw_meta = False
+            column_count: int | None = None
+            terminal: str | None = None
             for line in response.iter_lines():
-                if line:
-                    yield json.loads(line)
+                if not line:
+                    continue
+                try:
+                    record = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    raise StreamProtocolError("Stream contained invalid JSON") from exc
+                if terminal is not None:
+                    raise StreamProtocolError("Stream contained records after its terminal record")
+                if isinstance(record, dict) and record.get("type") == "meta":
+                    if saw_meta:
+                        raise StreamProtocolError("Stream contained more than one meta record")
+                    columns = record.get("columns")
+                    if not isinstance(columns, list):
+                        raise StreamProtocolError("Stream meta record is missing columns")
+                    saw_meta = True
+                    column_count = len(columns)
+                elif isinstance(record, list):
+                    if not saw_meta:
+                        raise StreamProtocolError("Stream row arrived before the meta record")
+                    if column_count is not None and len(record) != column_count:
+                        raise StreamProtocolError("Stream row width does not match the meta record")
+                elif isinstance(record, dict) and record.get("type") in {"end", "error"}:
+                    if not saw_meta:
+                        raise StreamProtocolError("Stream terminal record arrived before the meta record")
+                    terminal = cast(str, record["type"])
+                else:
+                    raise StreamProtocolError("Stream contained an unknown record")
+                yield record
+            if terminal is None:
+                raise StreamProtocolError("Stream ended without a terminal record")
+            if terminal == "error":
+                raise StreamProtocolError("Stream ended with an error record", code="stream_failed")
 
     def cancel(self, query_id: str) -> bool:
         response = self._http.post("/api/v1/query/cancel", json={"query_id": query_id})
@@ -103,14 +150,33 @@ class WarehouseClient:
         return cast(dict[str, Any], response.json())
 
     def download_file(self, url: str, output_path: Path) -> None:
-        with self._http.stream("GET", url) as response:
+        resolved_url = self._same_origin_download_url(url)
+        with self._download_http.stream("GET", resolved_url) as response:
+            if 300 <= response.status_code < 400:
+                raise ValueError("Download redirects are not allowed")
             raise_for_status(response)
             with output_path.open("wb") as output:
                 for chunk in response.iter_bytes():
                     output.write(chunk)
 
+    def _same_origin_download_url(self, url: str) -> str:
+        resolved = urljoin(f"{self.base_url}/", url)
+        base = urlsplit(self.base_url)
+        target = urlsplit(resolved)
+        default_ports = {"http": 80, "https": 443}
+
+        def origin(parts: Any) -> tuple[str, str, int | None]:
+            scheme = parts.scheme.lower()
+            port = parts.port or default_ports.get(scheme)
+            return scheme, (parts.hostname or "").lower(), port
+
+        if origin(base) != origin(target):
+            raise ValueError("Download URL must use the configured Warehouse origin")
+        return resolved
+
     def close(self) -> None:
         self._http.close()
+        self._download_http.close()
 
     def __enter__(self) -> WarehouseClient:
         return self

@@ -11,11 +11,12 @@ from pathlib import Path
 from typing import Annotated, Any, NoReturn, Protocol, TextIO
 from uuid import uuid4
 
+import httpx
 import typer
 
-from intelli_warehouse_cli.client import WarehouseClient
+from intelli_warehouse_cli.client import WarehouseClient, detect_client_platform
 from intelli_warehouse_cli.credentials import Credential, CredentialStore
-from intelli_warehouse_cli.errors import ApiError, exit_code_for
+from intelli_warehouse_cli.errors import ApiError, StreamProtocolError, exit_code_for
 from intelli_warehouse_cli.files import atomic_download, atomic_output
 from intelli_warehouse_cli.output import (
     render_compact_json,
@@ -24,7 +25,7 @@ from intelli_warehouse_cli.output import (
     render_result_ndjson,
     render_table,
 )
-from intelli_warehouse_cli.profiles import resolve_profile
+from intelli_warehouse_cli.profiles import ProfileError, resolve_profile
 from intelli_warehouse_cli.retry import run_with_retries
 from intelli_warehouse_cli.update import fetch_update_info, is_newer_version
 from intelli_warehouse_cli.vars import VarsError, load_vars
@@ -114,7 +115,10 @@ def create_app(
         if credential is None:
             typer.echo(f"Not authenticated for profile {profile}", err=True)
             raise typer.Exit(code=3)
-        return client_builder(profile, credential.api_key)
+        try:
+            return client_builder(profile, credential.api_key)
+        except ProfileError as exc:
+            _report_expected_error(exc)
 
     @auth_app.command("login")
     def auth_login(
@@ -125,12 +129,17 @@ def create_app(
         if not api_key:
             raise typer.BadParameter("API key must not be empty")
 
-        client = client_builder(profile, api_key)
+        try:
+            client = client_builder(profile, api_key)
+        except ProfileError as exc:
+            _report_expected_error(exc)
         try:
             try:
                 client.tables()
             except ApiError as exc:
                 _report_api_error(exc)
+            except (httpx.TransportError, TimeoutError, ConnectionError) as exc:
+                _report_expected_error(exc)
         finally:
             client.close()
 
@@ -164,6 +173,8 @@ def create_app(
                 tables = client.tables()
             except ApiError as exc:
                 _report_api_error(exc)
+            except (httpx.TransportError, TimeoutError, ConnectionError) as exc:
+                _report_expected_error(exc)
         finally:
             client.close()
         typer.echo(json.dumps(tables, ensure_ascii=False, separators=(",", ":")))
@@ -179,6 +190,8 @@ def create_app(
                 columns = client.columns(table)
             except ApiError as exc:
                 _report_api_error(exc)
+            except (httpx.TransportError, TimeoutError, ConnectionError) as exc:
+                _report_expected_error(exc)
         finally:
             client.close()
         typer.echo(json.dumps(columns, ensure_ascii=False, separators=(",", ":")))
@@ -203,6 +216,7 @@ def create_app(
         except VarsError as exc:
             raise typer.BadParameter(str(exc)) from exc
 
+        selected_format = _validate_output_format(output_format)
         client = _authenticated_client(profile)
         effective_query_id = query_id or new_query_id()
         try:
@@ -219,6 +233,8 @@ def create_app(
                 raise typer.BadParameter(str(exc)) from exc
             except ApiError as exc:
                 _report_api_error(exc)
+            except (httpx.TransportError, TimeoutError, ConnectionError) as exc:
+                _report_expected_error(exc)
             except KeyboardInterrupt:
                 with suppress(Exception):
                     client.cancel(effective_query_id)
@@ -227,8 +243,8 @@ def create_app(
         finally:
             client.close()
 
-        selected_format = output_format or ("table" if is_tty() else "ndjson")
-        rendered = _render_query_result(selected_format, result)
+        effective_format = selected_format or ("table" if is_tty() else "ndjson")
+        rendered = _render_query_result(effective_format, result)
         if output_path is None:
             typer.echo(rendered, nl=not rendered.endswith("\n"))
         else:
@@ -263,7 +279,6 @@ def create_app(
 
         client = _authenticated_client(profile)
         effective_query_id = query_id or new_query_id()
-        stream_error = False
         try:
             try:
                 records = client.query_stream(
@@ -272,15 +287,19 @@ def create_app(
                     query_id=effective_query_id,
                 )
                 if output_path is None:
-                    stream_error = _write_stream_records(records, None)
+                    _write_stream_records(records, None)
                 else:
                     try:
                         with atomic_output(output_path, force=force) as output:
-                            stream_error = _write_stream_records(records, output)
+                            _write_stream_records(records, output)
                     except (FileExistsError, OSError) as exc:
                         _report_file_error(exc)
             except ApiError as exc:
                 _report_api_error(exc)
+            except StreamProtocolError as exc:
+                _report_expected_error(exc)
+            except (httpx.TransportError, TimeoutError, ConnectionError) as exc:
+                _report_expected_error(exc)
             except KeyboardInterrupt:
                 with suppress(Exception):
                     client.cancel(effective_query_id)
@@ -288,8 +307,6 @@ def create_app(
                 raise typer.Exit(code=130) from None
         finally:
             client.close()
-        if stream_error:
-            raise typer.Exit(code=5)
 
     @app.command("download")
     def download_command(
@@ -315,18 +332,17 @@ def create_app(
         client = _authenticated_client(profile)
         try:
             try:
-                export = run_with_retries(
-                    lambda: client.create_download(
-                        statement,
-                        file_format=file_format,
-                        vars=var_values or None,
-                    ),
-                    retries=retries,
+                export = client.create_download(
+                    statement,
+                    file_format=file_format,
+                    vars=var_values or None,
                 )
             except ValueError as exc:
                 raise typer.BadParameter(str(exc)) from exc
             except ApiError as exc:
                 _report_api_error(exc)
+            except (httpx.TransportError, TimeoutError, ConnectionError) as exc:
+                _report_expected_error(exc)
             download_url = export.get("download_url")
             if not isinstance(download_url, str) or not download_url:
                 typer.echo("Export response did not include a download URL", err=True)
@@ -342,6 +358,10 @@ def create_app(
                 )
             except ApiError as exc:
                 _report_api_error(exc)
+            except ValueError as exc:
+                _report_expected_error(exc)
+            except (httpx.TransportError, TimeoutError, ConnectionError) as exc:
+                _report_expected_error(exc)
             except (FileExistsError, OSError) as exc:
                 _report_file_error(exc)
         finally:
@@ -356,10 +376,42 @@ def create_app(
         shell: Annotated[str, typer.Argument()] = "bash",
     ) -> None:
         scripts = {
-            "bash": "complete -W 'auth tables columns query download completion update version' iwcli",
-            "zsh": "compdef _gnu_generic iwcli",
-            "fish": "complete -c iwcli -f",
-            "powershell": "Register-ArgumentCompleter -Native -CommandName iwcli -ScriptBlock {}",
+            "bash": (
+                "_iwcli_complete() {\n"
+                "  local cur prev\n"
+                "  cur=\"${COMP_WORDS[COMP_CWORD]}\"\n"
+                "  prev=\"${COMP_WORDS[COMP_CWORD-1]}\"\n"
+                "  case \"$prev\" in\n"
+                "    iwcli) COMPREPLY=( $(compgen -W "
+                "'auth tables columns query download completion update version' -- \"$cur\") );;\n"
+                "    auth) COMPREPLY=( $(compgen -W 'login status logout' -- \"$cur\") );;\n"
+                "    query) COMPREPLY=( $(compgen -W 'run stream' -- \"$cur\") );;\n"
+                "    update) COMPREPLY=( $(compgen -W '--check' -- \"$cur\") );;\n"
+                "  esac\n"
+                "}\n"
+                "complete -F _iwcli_complete iwcli"
+            ),
+            "zsh": (
+                "#compdef iwcli\n"
+                "_iwcli() {\n"
+                "  local -a commands\n"
+                "  commands=(auth tables columns query download completion update version)\n"
+                "  _describe 'command' commands\n"
+                "}\n"
+                "_iwcli \"$@\""
+            ),
+            "fish": (
+                "complete -c iwcli -f -a 'auth tables columns query download completion update version'\n"
+                "complete -c iwcli -n '__fish_seen_subcommand_from auth' -a 'login status logout'\n"
+                "complete -c iwcli -n '__fish_seen_subcommand_from query' -a 'run stream'"
+            ),
+            "powershell": (
+                "Register-ArgumentCompleter -Native -CommandName iwcli -ScriptBlock {\n"
+                "  param($wordToComplete)\n"
+                "  'auth','tables','columns','query','download','completion','update','version' |\n"
+                "    Where-Object { $_ -like \"$wordToComplete*\" }\n"
+                "}"
+            ),
         }
         script = scripts.get(shell)
         if script is None:
@@ -397,6 +449,8 @@ def _build_client(profile_name: str, api_key: str) -> WarehouseClient:
     return WarehouseClient(
         base_url=profile.base_url,
         api_key=api_key,
+        client_version=__version__,
+        client_platform=detect_client_platform(),
     )
 
 
@@ -431,9 +485,24 @@ def _render_query_result(output_format: str, result: dict[str, object]) -> str:
     raise typer.BadParameter("Unsupported format. Choose json, ndjson, csv, or table")
 
 
+def _validate_output_format(output_format: str | None) -> str | None:
+    if output_format is not None and output_format not in {"json", "ndjson", "csv", "table"}:
+        raise typer.BadParameter("Unsupported format. Choose json, ndjson, csv, or table")
+    return output_format
+
+
 def _report_api_error(error: ApiError) -> NoReturn:
     request_suffix = f" request_id={error.request_id}" if error.request_id else ""
     typer.echo(f"{error.code}: {error.detail}{request_suffix}", err=True)
+    raise typer.Exit(code=exit_code_for(error))
+
+
+def _report_expected_error(error: BaseException) -> NoReturn:
+    code = getattr(error, "code", None)
+    if code is None:
+        network_error = isinstance(error, (httpx.TransportError, TimeoutError, ConnectionError))
+        code = "network_error" if network_error else "usage_error"
+    typer.echo(f"{code}: {error}", err=True)
     raise typer.Exit(code=exit_code_for(error))
 
 
@@ -442,8 +511,10 @@ def _report_file_error(error: OSError) -> NoReturn:
     raise typer.Exit(code=7)
 
 
-def _write_stream_records(records: Iterator[Any], output: TextIO | None) -> bool:
-    stream_error = False
+def _write_stream_records(records: Iterator[Any], output: TextIO | None) -> None:
+    saw_meta = False
+    column_count: int | None = None
+    terminal: str | None = None
     for record in records:
         line = render_ndjson_record(record) + "\n"
         if output is None:
@@ -452,6 +523,27 @@ def _write_stream_records(records: Iterator[Any], output: TextIO | None) -> bool
         else:
             output.write(line)
             output.flush()
+        if terminal is not None:
+            raise StreamProtocolError("Stream contained records after its terminal record")
+        if isinstance(record, dict) and record.get("type") == "meta":
+            columns = record.get("columns")
+            if saw_meta or not isinstance(columns, list):
+                raise StreamProtocolError("Stream contained an invalid meta record")
+            saw_meta = True
+            column_count = len(columns)
+        elif isinstance(record, list):
+            if not saw_meta or (column_count is not None and len(record) != column_count):
+                raise StreamProtocolError("Stream contained an invalid row record")
+        elif isinstance(record, dict) and record.get("type") in {"end", "error"}:
+            if not saw_meta:
+                raise StreamProtocolError("Stream terminal record arrived before the meta record")
+            terminal = str(record["type"])
+        else:
+            raise StreamProtocolError("Stream contained an unknown record")
         if isinstance(record, dict) and record.get("type") == "error":
-            stream_error = True
-    return stream_error
+            raise StreamProtocolError(
+                str(record.get("detail") or "Stream ended with an error record"),
+                code=str(record.get("code") or "stream_failed"),
+            )
+    if terminal != "end":
+        raise StreamProtocolError("Stream ended without an end record")

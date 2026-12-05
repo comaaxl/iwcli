@@ -15,6 +15,7 @@ def build_release_archive(
     version: str,
     target: str,
     output_dir: Path,
+    extra_artifacts: tuple[Path, ...] = (),
 ) -> tuple[Path, Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
     bundle_name = f"iwcli-{version}-{target}"
@@ -30,6 +31,20 @@ def build_release_archive(
             bundle.add(readme, arcname=f"{bundle_name}/README.md")
 
     checksums = output_dir / "SHA256SUMS"
-    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    checksums.write_text(f"{digest}  {archive.name}\n", encoding="utf-8")
+    _update_checksums(checksums, (archive, *extra_artifacts))
     return archive, checksums
+
+
+def _update_checksums(path: Path, artifacts: tuple[Path, ...]) -> None:
+    entries: dict[str, str] = {}
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            digest, separator, name = line.partition("  ")
+            if separator and digest and name:
+                entries[name.removeprefix("*")] = digest
+    for artifact in artifacts:
+        entries[artifact.name] = hashlib.sha256(artifact.read_bytes()).hexdigest()
+    path.write_text(
+        "".join(f"{digest}  {name}\n" for name, digest in sorted(entries.items())),
+        encoding="utf-8",
+    )

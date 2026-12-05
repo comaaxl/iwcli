@@ -47,3 +47,35 @@ def test_windows_release_uses_zip_archive(tmp_path: Path) -> None:
 
     with zipfile.ZipFile(archive) as bundle:
         assert "iwcli-0.1.0-windows-x64/iwcli.exe" in bundle.namelist()
+
+
+def test_release_checksums_accumulate_archives_and_wheel(tmp_path: Path) -> None:
+    binary = tmp_path / "iwcli"
+    binary.write_bytes(b"binary")
+    readme = tmp_path / "README.md"
+    readme.write_text("# iwcli\n", encoding="utf-8")
+    wheel = tmp_path / "intelli_warehouse_cli-0.1.0-py3-none-any.whl"
+    wheel.write_bytes(b"wheel")
+    output_dir = tmp_path / "dist"
+
+    first, checksums = build_release_archive(
+        binary=binary,
+        readme=readme,
+        version="0.1.0",
+        target="macos-arm64",
+        output_dir=output_dir,
+        extra_artifacts=(wheel,),
+    )
+    second, _ = build_release_archive(
+        binary=binary,
+        readme=readme,
+        version="0.1.0",
+        target="linux-x64",
+        output_dir=output_dir,
+    )
+
+    contents = checksums.read_text(encoding="utf-8")
+    assert first.name in contents
+    assert second.name in contents
+    assert wheel.name in contents
+    assert contents.count("\n") == 3

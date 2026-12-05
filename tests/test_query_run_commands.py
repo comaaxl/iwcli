@@ -5,6 +5,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+import httpx
 import typer
 from typer.testing import CliRunner
 
@@ -304,3 +305,35 @@ def test_query_run_retries_only_when_explicitly_requested() -> None:
 
     assert result.exit_code == 0
     assert client.attempts == 2
+
+
+def test_query_run_maps_transport_failure_to_network_exit_code() -> None:
+    class OfflineClient(Client):
+        def query(
+            self,
+            sql: str,
+            *,
+            vars: dict[str, Any] | None = None,
+            query_id: str | None = None,
+        ) -> dict[str, Any]:
+            raise httpx.ConnectError("server unreachable")
+
+    result = CliRunner().invoke(
+        _app(OfflineClient()),
+        ["query", "run", "--sql", "SELECT employee_no FROM hr.employees"],
+    )
+
+    assert result.exit_code == 6
+    assert "network_error" in result.stderr
+
+
+def test_query_run_rejects_invalid_format_before_executing_query() -> None:
+    client = Client()
+
+    result = CliRunner().invoke(
+        _app(client),
+        ["query", "run", "--sql", "SELECT employee_no FROM hr.employees", "--format", "jsno"],
+    )
+
+    assert result.exit_code == 2
+    assert client.queries == []

@@ -22,6 +22,8 @@ iwcli download --sql "SELECT * FROM dwa.orders" --output orders.csv --profile te
 
 Use `--var name=value` or `--vars-file vars.json` for `${name}` parameters.
 Output files are written atomically and are not overwritten unless `--force` is set.
+`download --retry` only retries the token-authenticated file download. Export
+creation is intentionally single-shot so a lost response cannot create duplicate exports.
 
 ## Security
 

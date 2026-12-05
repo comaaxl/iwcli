@@ -59,13 +59,30 @@ def _extract(archive: Path, destination: Path) -> None:
     if zipfile.is_zipfile(archive):
         with zipfile.ZipFile(archive) as bundle:
             for member in bundle.infolist():
-                target = destination / member.filename
-                if destination not in target.parents and target != destination:
-                    raise SystemExit("archive contains an unsafe path")
+                _validate_member_path(destination, member.filename)
             bundle.extractall(destination)
         return
     with tarfile.open(archive, "r:*") as bundle:
-        bundle.extractall(destination, filter="data")
+        members = bundle.getmembers()
+        for member in members:
+            _validate_member_path(destination, member.name)
+            if not (member.isfile() or member.isdir()):
+                raise SystemExit("archive contains an unsupported entry type")
+        try:
+            bundle.extractall(destination, members=members, filter="data")
+        except TypeError:
+            # Python 3.9 does not support extraction filters.
+            bundle.extractall(destination, members=members)
+
+
+def _validate_member_path(destination: Path, name: str) -> None:
+    member = Path(name)
+    if member.is_absolute() or ".." in member.parts:
+        raise SystemExit("archive contains an unsafe path")
+    target = (destination / member).resolve()
+    base = destination.resolve()
+    if target != base and base not in target.parents:
+        raise SystemExit("archive contains an unsafe path")
 
 
 if __name__ == "__main__":

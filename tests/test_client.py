@@ -5,8 +5,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 import httpx
+import pytest
 
-from intelli_warehouse_cli.client import WarehouseClient
+from intelli_warehouse_cli.client import WarehouseClient, detect_client_platform
+from intelli_warehouse_cli.errors import StreamProtocolError
+from intelli_warehouse_cli.version import __version__
 
 
 def _client(handler: Callable[[httpx.Request], httpx.Response]) -> WarehouseClient:
@@ -111,6 +114,35 @@ def test_client_parses_query_stream_ndjson_records() -> None:
     ]
 
 
+def test_client_rejects_stream_without_terminal_record() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"Content-Type": "application/x-ndjson"},
+            text='{"type":"meta","columns":["employee_no"],"column_types":["text"],"max_rows":100}\n["E001"]\n',
+        )
+
+    with pytest.raises(StreamProtocolError, match="terminal"):
+        list(_client(handler).query_stream("SELECT employee_no FROM hr.employees"))
+
+
+def test_client_rejects_terminal_error_stream() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"Content-Type": "application/x-ndjson"},
+            text=(
+                '{"type":"meta","columns":["employee_no"],"column_types":["text"],"max_rows":100}\n'
+                '{"type":"error","code":"stream_failed","detail":"boom","retryable":false}\n'
+            ),
+        )
+
+    with pytest.raises(StreamProtocolError) as exc_info:
+        list(_client(handler).query_stream("SELECT employee_no FROM hr.employees"))
+
+    assert exc_info.value.code == "stream_failed"
+
+
 def test_client_cancels_query_by_id() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.method == "POST"
@@ -158,6 +190,7 @@ def test_client_downloads_export_file(tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.method == "GET"
         assert request.url == httpx.URL("http://warehouse.test/portal/download/token-1")
+        assert "authorization" not in request.headers
         return httpx.Response(200, content=b"employee_no\nE001\n")
 
     _client(handler).download_file(
@@ -166,3 +199,34 @@ def test_client_downloads_export_file(tmp_path: Path) -> None:
     )
 
     assert output.read_bytes() == b"employee_no\nE001\n"
+
+
+def test_client_refuses_foreign_download_origin(tmp_path: Path) -> None:
+    called = False
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal called
+        called = True
+        return httpx.Response(200, content=b"secret")
+
+    with pytest.raises(ValueError, match="configured Warehouse origin"):
+        _client(handler).download_file("https://foreign.example/export", tmp_path / "result.csv")
+
+    assert called is False
+
+
+def test_client_defaults_audit_metadata_to_package_and_platform() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["x-warehouse-client-version"] == __version__
+        assert request.headers["x-warehouse-client-platform"] == detect_client_platform()
+        return httpx.Response(200, json={"tables": []})
+
+    client = WarehouseClient(
+        base_url="http://warehouse.test",
+        api_key="api-key-1",
+        transport=httpx.MockTransport(handler),
+    )
+    try:
+        assert client.tables() == []
+    finally:
+        client.close()

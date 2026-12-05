@@ -9,6 +9,7 @@ from typer.testing import CliRunner
 
 from intelli_warehouse_cli.app import create_app
 from intelli_warehouse_cli.credentials import Credential
+from intelli_warehouse_cli.errors import ApiError
 
 
 class Store:
@@ -130,3 +131,43 @@ def test_download_refuses_existing_output_without_force(tmp_path: Path) -> None:
     assert result.exit_code == 7
     assert output.read_text(encoding="utf-8") == "old"
     assert client.created == []
+
+
+def test_download_does_not_retry_side_effectful_export_creation(tmp_path: Path) -> None:
+    class FailingExportClient(Client):
+        def __init__(self) -> None:
+            super().__init__()
+            self.attempts = 0
+
+        def create_download(
+            self,
+            sql: str,
+            *,
+            file_format: str = "csv",
+            vars: dict[str, Any] | None = None,
+        ) -> dict[str, Any]:
+            self.attempts += 1
+            raise ApiError(
+                status=503,
+                code="service_unavailable",
+                detail="try again",
+                request_id="req-1",
+                retryable=True,
+            )
+
+    client = FailingExportClient()
+    result = CliRunner().invoke(
+        _app(client),
+        [
+            "download",
+            "--sql",
+            "SELECT employee_no FROM hr.employees",
+            "--output",
+            str(tmp_path / "result.csv"),
+            "--retry",
+            "2",
+        ],
+    )
+
+    assert result.exit_code == 6
+    assert client.attempts == 1

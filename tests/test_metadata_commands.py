@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 
 from intelli_warehouse_cli.app import create_app
 from intelli_warehouse_cli.credentials import Credential
+from intelli_warehouse_cli.profiles import ProfileError
 
 
 class Store:
@@ -98,3 +99,18 @@ def test_columns_command_passes_qualified_table() -> None:
     assert result.exit_code == 0
     assert json.loads(result.output) == [{"column_name": "order_id", "data_type": "bigint"}]
     assert client.columns_calls == ["dwa.orders"]
+
+
+def test_profile_error_maps_to_usage_exit_code() -> None:
+    def fail_client(profile: str, api_key: str) -> Client:
+        raise ProfileError("WAREHOUSE_BASE_URL is required")
+
+    app = create_app(
+        client_factory=fail_client,
+        credential_store_factory=lambda profile: Store(),
+    )
+
+    result = CliRunner().invoke(app, ["tables"])
+
+    assert result.exit_code == 2
+    assert "WAREHOUSE_BASE_URL is required" in result.stderr

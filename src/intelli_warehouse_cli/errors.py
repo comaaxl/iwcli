@@ -39,6 +39,15 @@ class ApiError(Exception):
         self.title = title
 
 
+class StreamProtocolError(Exception):
+    """Raised when an NDJSON stream is malformed or lacks a terminal record."""
+
+    def __init__(self, detail: str, *, code: str = "stream_incomplete") -> None:
+        super().__init__(detail)
+        self.code = code
+        self.detail = detail
+
+
 _AUTH_CODES = {
     "authentication_required",
     "missing_bearer_token",
@@ -90,6 +99,8 @@ def exit_code_for(error: BaseException) -> int:
             return ExitCode.CANCELLED
         if error.retryable or error.status in {429, 502, 503, 504}:
             return ExitCode.NETWORK
+        return ExitCode.QUERY
+    if isinstance(error, StreamProtocolError):
         return ExitCode.QUERY
     if isinstance(error, (httpx.TransportError, TimeoutError, ConnectionError)):
         return ExitCode.NETWORK

@@ -18,6 +18,7 @@ def main() -> int:
     parser.add_argument("--target", required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--readme", type=Path, default=ROOT / "README.md")
+    parser.add_argument("--wheel", type=Path, action="append", default=[])
     args = parser.parse_args()
     archive, checksums = build_release_archive(
         binary=args.binary,
@@ -25,6 +26,7 @@ def main() -> int:
         version=args.version,
         target=args.target,
         output_dir=args.output_dir,
+        extra_artifacts=tuple(args.wheel),
     )
     print(archive)
     print(checksums)

@@ -163,3 +163,53 @@ def test_query_stream_refuses_existing_output_without_force(tmp_path: Path) -> N
 
     assert result.exit_code == 7
     assert output.read_text(encoding="utf-8") == "old"
+
+
+def test_query_stream_missing_end_does_not_publish_output(tmp_path: Path) -> None:
+    output = tmp_path / "result.ndjson"
+    client = Client(
+        [
+            {"type": "meta", "columns": ["employee_no"], "column_types": ["text"], "max_rows": 100},
+            ["E001"],
+        ]
+    )
+
+    result = CliRunner().invoke(
+        _app(client),
+        [
+            "query",
+            "stream",
+            "--sql",
+            "SELECT employee_no FROM hr.employees",
+            "--output",
+            str(output),
+        ],
+    )
+
+    assert result.exit_code == 5
+    assert output.exists() is False
+
+
+def test_query_stream_terminal_error_does_not_publish_output(tmp_path: Path) -> None:
+    output = tmp_path / "result.ndjson"
+    client = Client(
+        [
+            {"type": "meta", "columns": ["employee_no"], "column_types": ["text"], "max_rows": 100},
+            {"type": "error", "code": "stream_failed", "detail": "boom", "retryable": False},
+        ]
+    )
+
+    result = CliRunner().invoke(
+        _app(client),
+        [
+            "query",
+            "stream",
+            "--sql",
+            "SELECT employee_no FROM hr.employees",
+            "--output",
+            str(output),
+        ],
+    )
+
+    assert result.exit_code == 5
+    assert output.exists() is False

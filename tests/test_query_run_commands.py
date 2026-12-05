@@ -57,6 +57,18 @@ class Client:
     def cancel(self, query_id: str) -> bool:
         return True
 
+    def create_download(
+        self,
+        sql: str,
+        *,
+        file_format: str = "csv",
+        vars: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return {}
+
+    def download_file(self, url: str, output_path: Path) -> None:
+        pass
+
     def close(self) -> None:
         pass
 

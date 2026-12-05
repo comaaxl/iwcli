@@ -1,0 +1,132 @@
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import typer
+from typer.testing import CliRunner
+
+from intelli_warehouse_cli.app import create_app
+from intelli_warehouse_cli.credentials import Credential
+
+
+class Store:
+    def resolve(self) -> Credential:
+        return Credential(api_key="key-1", source="keychain")
+
+    def save(self, api_key: str) -> None:
+        pass
+
+    def delete(self) -> None:
+        pass
+
+
+class Client:
+    def __init__(self) -> None:
+        self.created: list[dict[str, Any]] = []
+        self.downloaded: list[tuple[str, Path]] = []
+
+    def tables(self) -> list[dict[str, Any]]:
+        return []
+
+    def columns(self, table: str) -> list[dict[str, Any]]:
+        return []
+
+    def query(self, sql: str, *, vars: dict[str, Any] | None = None, query_id: str | None = None) -> dict[str, Any]:
+        return {}
+
+    def query_stream(
+        self,
+        sql: str,
+        *,
+        vars: dict[str, Any] | None = None,
+        query_id: str | None = None,
+    ) -> Iterator[Any]:
+        return iter(())
+
+    def cancel(self, query_id: str) -> bool:
+        return True
+
+    def create_download(
+        self,
+        sql: str,
+        *,
+        file_format: str = "csv",
+        vars: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        self.created.append({"sql": sql, "file_format": file_format, "vars": vars})
+        return {
+            "status": "ready",
+            "download_url": "http://warehouse.test/portal/download/token-1",
+            "row_count": 3,
+            "format": file_format,
+            "expires_in": 600,
+        }
+
+    def download_file(self, url: str, output_path: Path) -> None:
+        self.downloaded.append((url, output_path))
+        output_path.write_bytes(b"employee_no\nE001\n")
+
+    def close(self) -> None:
+        pass
+
+
+def _app(client: Client) -> typer.Typer:
+    return create_app(
+        client_factory=lambda profile, api_key: client,
+        credential_store_factory=lambda profile: Store(),
+    )
+
+
+def test_download_creates_export_then_writes_atomic_file(tmp_path: Path) -> None:
+    output = tmp_path / "result.csv"
+    client = Client()
+
+    result = CliRunner().invoke(
+        _app(client),
+        [
+            "download",
+            "--sql",
+            "SELECT employee_no FROM hr.employees WHERE active = ${active}",
+            "--format",
+            "csv",
+            "--output",
+            str(output),
+            "--var",
+            "active=true",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert client.created == [
+        {
+            "sql": "SELECT employee_no FROM hr.employees WHERE active = ${active}",
+            "file_format": "csv",
+            "vars": {"active": True},
+        }
+    ]
+    assert client.downloaded[0][0].endswith("/portal/download/token-1")
+    assert client.downloaded[0][1] != output
+    assert output.read_bytes() == b"employee_no\nE001\n"
+
+
+def test_download_refuses_existing_output_without_force(tmp_path: Path) -> None:
+    output = tmp_path / "result.csv"
+    output.write_text("old", encoding="utf-8")
+    client = Client()
+
+    result = CliRunner().invoke(
+        _app(client),
+        [
+            "download",
+            "--sql",
+            "SELECT employee_no FROM hr.employees",
+            "--output",
+            str(output),
+        ],
+    )
+
+    assert result.exit_code == 7
+    assert output.read_text(encoding="utf-8") == "old"
+    assert client.created == []

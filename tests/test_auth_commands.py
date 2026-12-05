@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import typer
@@ -61,6 +62,18 @@ class FakeClient:
 
     def cancel(self, query_id: str) -> bool:
         return True
+
+    def create_download(
+        self,
+        sql: str,
+        *,
+        file_format: str = "csv",
+        vars: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return {}
+
+    def download_file(self, url: str, output_path: Path) -> None:
+        pass
 
     def close(self) -> None:
         self.closed = True

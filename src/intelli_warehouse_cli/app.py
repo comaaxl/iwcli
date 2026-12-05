@@ -16,7 +16,7 @@ import typer
 from intelli_warehouse_cli.client import WarehouseClient
 from intelli_warehouse_cli.credentials import Credential, CredentialStore
 from intelli_warehouse_cli.errors import ApiError, exit_code_for
-from intelli_warehouse_cli.files import atomic_output
+from intelli_warehouse_cli.files import atomic_download, atomic_output
 from intelli_warehouse_cli.output import (
     render_compact_json,
     render_csv,
@@ -61,6 +61,16 @@ class ClientLike(Protocol):
     ) -> Iterator[Any]: ...
 
     def cancel(self, query_id: str) -> bool: ...
+
+    def create_download(
+        self,
+        sql: str,
+        *,
+        file_format: str = "csv",
+        vars: dict[str, Any] | None = None,
+    ) -> dict[str, Any]: ...
+
+    def download_file(self, url: str, output_path: Path) -> None: ...
 
     def close(self) -> None: ...
 
@@ -280,6 +290,62 @@ def create_app(
             client.close()
         if stream_error:
             raise typer.Exit(code=5)
+
+    @app.command("download")
+    def download_command(
+        output_path: Annotated[Path, typer.Option("--output")],
+        sql: Annotated[str | None, typer.Option("--sql")] = None,
+        sql_file: Annotated[Path | None, typer.Option("--file")] = None,
+        use_stdin: Annotated[bool, typer.Option("--stdin")] = False,
+        file_format: Annotated[str, typer.Option("--format")] = "csv",
+        variables: Annotated[list[str] | None, typer.Option("--var")] = None,
+        vars_file: Annotated[Path | None, typer.Option("--vars-file")] = None,
+        force: Annotated[bool, typer.Option("--force")] = False,
+        retries: Annotated[int, typer.Option("--retry")] = 0,
+        profile: Annotated[str, typer.Option("--profile")] = "dev",
+    ) -> None:
+        statement = _read_sql(sql=sql, sql_file=sql_file, use_stdin=use_stdin)
+        try:
+            var_values = load_vars(variables or [], vars_file=vars_file)
+        except VarsError as exc:
+            raise typer.BadParameter(str(exc)) from exc
+        if output_path.exists() and not force:
+            _report_file_error(FileExistsError(f"Output file already exists: {output_path}"))
+
+        client = _authenticated_client(profile)
+        try:
+            try:
+                export = run_with_retries(
+                    lambda: client.create_download(
+                        statement,
+                        file_format=file_format,
+                        vars=var_values or None,
+                    ),
+                    retries=retries,
+                )
+            except ValueError as exc:
+                raise typer.BadParameter(str(exc)) from exc
+            except ApiError as exc:
+                _report_api_error(exc)
+            download_url = export.get("download_url")
+            if not isinstance(download_url, str) or not download_url:
+                typer.echo("Export response did not include a download URL", err=True)
+                raise typer.Exit(code=5)
+            try:
+                atomic_download(
+                    output_path,
+                    force=force,
+                    writer=lambda temporary: run_with_retries(
+                        lambda: client.download_file(download_url, temporary),
+                        retries=retries,
+                    ),
+                )
+            except ApiError as exc:
+                _report_api_error(exc)
+            except (FileExistsError, OSError) as exc:
+                _report_file_error(exc)
+        finally:
+            client.close()
 
     @app.command("version")
     def version_command() -> None:

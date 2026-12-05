@@ -26,7 +26,9 @@ from intelli_warehouse_cli.output import (
 )
 from intelli_warehouse_cli.profiles import resolve_profile
 from intelli_warehouse_cli.retry import run_with_retries
+from intelli_warehouse_cli.update import fetch_update_info, is_newer_version
 from intelli_warehouse_cli.vars import VarsError, load_vars
+from intelli_warehouse_cli.version import __version__
 
 
 class StoreLike(Protocol):
@@ -81,8 +83,21 @@ def create_app(
     app = typer.Typer(no_args_is_help=True)
     auth_app = typer.Typer(no_args_is_help=True)
     query_app = typer.Typer(no_args_is_help=True)
+    update_app = typer.Typer(no_args_is_help=True)
     app.add_typer(auth_app, name="auth")
     app.add_typer(query_app, name="query")
+    app.add_typer(update_app, name="update")
+
+    @app.callback(invoke_without_command=True)
+    def main_callback(
+        version: Annotated[
+            bool,
+            typer.Option("--version", is_eager=True),
+        ] = False,
+    ) -> None:
+        if version:
+            typer.echo(__version__)
+            raise typer.Exit()
 
     def _authenticated_client(profile: str) -> ClientLike:
         credential = store_factory(profile).resolve()
@@ -265,6 +280,48 @@ def create_app(
             client.close()
         if stream_error:
             raise typer.Exit(code=5)
+
+    @app.command("version")
+    def version_command() -> None:
+        typer.echo(__version__)
+
+    @app.command("completion")
+    def completion_command(
+        shell: Annotated[str, typer.Argument()] = "bash",
+    ) -> None:
+        scripts = {
+            "bash": "complete -W 'auth tables columns query download completion update version' iwcli",
+            "zsh": "compdef _gnu_generic iwcli",
+            "fish": "complete -c iwcli -f",
+            "powershell": "Register-ArgumentCompleter -Native -CommandName iwcli -ScriptBlock {}",
+        }
+        script = scripts.get(shell)
+        if script is None:
+            raise typer.BadParameter("Unsupported shell. Choose bash, zsh, fish, or powershell")
+        typer.echo(script)
+
+    @update_app.callback(invoke_without_command=True)
+    def update_callback(
+        check: Annotated[bool, typer.Option("--check")] = False,
+    ) -> None:
+        if not check:
+            typer.echo("Use --check to look for a newer version", err=True)
+            raise typer.Exit(code=2)
+        typer.echo(f"Current version: {__version__}")
+        update_url = os.environ.get("WAREHOUSE_CLI_UPDATE_URL", "").strip()
+        if not update_url:
+            typer.echo("Update source is not configured; no changes made.")
+            return
+        try:
+            update = fetch_update_info(update_url)
+        except Exception as exc:
+            typer.echo(f"Unable to check for updates: {exc}", err=True)
+            raise typer.Exit(code=6) from exc
+        if is_newer_version(update.latest_version, __version__):
+            suffix = f" {update.download_url}" if update.download_url else ""
+            typer.echo(f"Update available: {update.latest_version}{suffix}")
+        else:
+            typer.echo("Already up to date.")
 
     return app
 

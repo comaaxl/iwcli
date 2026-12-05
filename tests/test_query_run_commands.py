@@ -258,3 +258,37 @@ def test_query_run_force_overwrites_output_atomically(tmp_path: Path) -> None:
 
     assert result.exit_code == 0
     assert output.read_text(encoding="utf-8") == "employee_no\nE001\n"
+
+
+def test_query_run_retries_only_when_explicitly_requested() -> None:
+    class FlakyClient(Client):
+        def __init__(self) -> None:
+            super().__init__()
+            self.attempts = 0
+
+        def query(
+            self,
+            sql: str,
+            *,
+            vars: dict[str, Any] | None = None,
+            query_id: str | None = None,
+        ) -> dict[str, Any]:
+            self.attempts += 1
+            if self.attempts == 1:
+                raise ApiError(
+                    status=503,
+                    code="service_unavailable",
+                    detail="try again",
+                    request_id="req-retry",
+                    retryable=True,
+                )
+            return super().query(sql, vars=vars, query_id=query_id)
+
+    client = FlakyClient()
+    result = CliRunner().invoke(
+        _app(client),
+        ["query", "run", "--sql", "SELECT employee_no FROM hr.employees", "--retry", "1"],
+    )
+
+    assert result.exit_code == 0
+    assert client.attempts == 2

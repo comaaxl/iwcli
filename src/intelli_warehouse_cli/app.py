@@ -25,6 +25,7 @@ from intelli_warehouse_cli.output import (
     render_table,
 )
 from intelli_warehouse_cli.profiles import resolve_profile
+from intelli_warehouse_cli.retry import run_with_retries
 from intelli_warehouse_cli.vars import VarsError, load_vars
 
 
@@ -163,6 +164,7 @@ def create_app(
         sql_file: Annotated[Path | None, typer.Option("--file")] = None,
         use_stdin: Annotated[bool, typer.Option("--stdin")] = False,
         output_format: Annotated[str | None, typer.Option("--format")] = None,
+        retries: Annotated[int, typer.Option("--retry")] = 0,
         variables: Annotated[list[str] | None, typer.Option("--var")] = None,
         vars_file: Annotated[Path | None, typer.Option("--vars-file")] = None,
         query_id: Annotated[str | None, typer.Option("--query-id")] = None,
@@ -180,7 +182,16 @@ def create_app(
         effective_query_id = query_id or new_query_id()
         try:
             try:
-                result = client.query(statement, vars=var_values or None, query_id=effective_query_id)
+                result = run_with_retries(
+                    lambda: client.query(
+                        statement,
+                        vars=var_values or None,
+                        query_id=effective_query_id,
+                    ),
+                    retries=retries,
+                )
+            except ValueError as exc:
+                raise typer.BadParameter(str(exc)) from exc
             except ApiError as exc:
                 _report_api_error(exc)
             except KeyboardInterrupt:

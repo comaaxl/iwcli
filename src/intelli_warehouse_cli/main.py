@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import typer
+from intelli_warehouse_cli.app import create_app
 
-app = typer.Typer(no_args_is_help=True)
+app = create_app()
 
 
 if __name__ == "__main__":

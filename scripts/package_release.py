@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Create a release archive and SHA-256 checksum."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from intelli_warehouse_cli.release import build_release_archive
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--binary", type=Path, required=True)
+    parser.add_argument("--version", required=True)
+    parser.add_argument("--target", required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--readme", type=Path, default=ROOT / "README.md")
+    args = parser.parse_args()
+    archive, checksums = build_release_archive(
+        binary=args.binary,
+        readme=args.readme,
+        version=args.version,
+        target=args.target,
+        output_dir=args.output_dir,
+    )
+    print(archive)
+    print(checksums)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

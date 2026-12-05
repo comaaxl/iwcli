@@ -7,13 +7,20 @@ import os
 import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Annotated, Any, Protocol
+from typing import Annotated, Any, NoReturn, Protocol
 
 import typer
 
 from intelli_warehouse_cli.client import WarehouseClient
 from intelli_warehouse_cli.credentials import Credential, CredentialStore
-from intelli_warehouse_cli.output import render_compact_json, render_csv, render_ndjson_record, render_table
+from intelli_warehouse_cli.errors import ApiError, exit_code_for
+from intelli_warehouse_cli.output import (
+    render_compact_json,
+    render_csv,
+    render_ndjson_record,
+    render_result_ndjson,
+    render_table,
+)
 from intelli_warehouse_cli.profiles import resolve_profile
 from intelli_warehouse_cli.vars import VarsError, load_vars
 
@@ -58,9 +65,11 @@ def create_app(
     *,
     client_factory: ClientFactory | None = None,
     credential_store_factory: StoreFactory | None = None,
+    stdout_is_tty: Callable[[], bool] | None = None,
 ) -> typer.Typer:
     store_factory = credential_store_factory or (lambda profile: CredentialStore(profile=profile))
     client_builder = client_factory or _build_client
+    is_tty = stdout_is_tty or sys.stdout.isatty
     app = typer.Typer(no_args_is_help=True)
     auth_app = typer.Typer(no_args_is_help=True)
     query_app = typer.Typer(no_args_is_help=True)
@@ -85,7 +94,10 @@ def create_app(
 
         client = client_builder(profile, api_key)
         try:
-            client.tables()
+            try:
+                client.tables()
+            except ApiError as exc:
+                _report_api_error(exc)
         finally:
             client.close()
 
@@ -115,7 +127,10 @@ def create_app(
     ) -> None:
         client = _authenticated_client(profile)
         try:
-            tables = client.tables()
+            try:
+                tables = client.tables()
+            except ApiError as exc:
+                _report_api_error(exc)
         finally:
             client.close()
         typer.echo(json.dumps(tables, ensure_ascii=False, separators=(",", ":")))
@@ -127,7 +142,10 @@ def create_app(
     ) -> None:
         client = _authenticated_client(profile)
         try:
-            columns = client.columns(table)
+            try:
+                columns = client.columns(table)
+            except ApiError as exc:
+                _report_api_error(exc)
         finally:
             client.close()
         typer.echo(json.dumps(columns, ensure_ascii=False, separators=(",", ":")))
@@ -137,7 +155,7 @@ def create_app(
         sql: Annotated[str | None, typer.Option("--sql")] = None,
         sql_file: Annotated[Path | None, typer.Option("--file")] = None,
         use_stdin: Annotated[bool, typer.Option("--stdin")] = False,
-        output_format: Annotated[str, typer.Option("--format")] = "json",
+        output_format: Annotated[str | None, typer.Option("--format")] = None,
         variables: Annotated[list[str] | None, typer.Option("--var")] = None,
         vars_file: Annotated[Path | None, typer.Option("--vars-file")] = None,
         profile: Annotated[str, typer.Option("--profile")] = "dev",
@@ -150,11 +168,15 @@ def create_app(
 
         client = _authenticated_client(profile)
         try:
-            result = client.query(statement, vars=var_values or None)
+            try:
+                result = client.query(statement, vars=var_values or None)
+            except ApiError as exc:
+                _report_api_error(exc)
         finally:
             client.close()
 
-        rendered = _render_query_result(output_format, result)
+        selected_format = output_format or ("table" if is_tty() else "ndjson")
+        rendered = _render_query_result(selected_format, result)
         typer.echo(rendered, nl=not rendered.endswith("\n"))
 
     @query_app.command("stream")
@@ -177,16 +199,19 @@ def create_app(
         output_handle = output_path.open("w", encoding="utf-8") if output_path is not None else None
         stream_error = False
         try:
-            for record in client.query_stream(statement, vars=var_values or None):
-                line = render_ndjson_record(record) + "\n"
-                if output_handle is None:
-                    sys.stdout.write(line)
-                    sys.stdout.flush()
-                else:
-                    output_handle.write(line)
-                    output_handle.flush()
-                if isinstance(record, dict) and record.get("type") == "error":
-                    stream_error = True
+            try:
+                for record in client.query_stream(statement, vars=var_values or None):
+                    line = render_ndjson_record(record) + "\n"
+                    if output_handle is None:
+                        sys.stdout.write(line)
+                        sys.stdout.flush()
+                    else:
+                        output_handle.write(line)
+                        output_handle.flush()
+                    if isinstance(record, dict) and record.get("type") == "error":
+                        stream_error = True
+            except ApiError as exc:
+                _report_api_error(exc)
         finally:
             if output_handle is not None:
                 output_handle.close()
@@ -231,4 +256,12 @@ def _render_query_result(output_format: str, result: dict[str, object]) -> str:
         return render_csv(result)
     if output_format == "table":
         return render_table(result)
-    raise typer.BadParameter("Unsupported format. Choose json, csv, or table")
+    if output_format == "ndjson":
+        return render_result_ndjson(result)
+    raise typer.BadParameter("Unsupported format. Choose json, ndjson, csv, or table")
+
+
+def _report_api_error(error: ApiError) -> NoReturn:
+    request_suffix = f" request_id={error.request_id}" if error.request_id else ""
+    typer.echo(f"{error.code}: {error.detail}{request_suffix}", err=True)
+    raise typer.Exit(code=exit_code_for(error))

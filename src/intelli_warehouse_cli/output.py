@@ -19,6 +19,24 @@ def render_ndjson_record(record: Any) -> str:
     return json.dumps(record, ensure_ascii=False, separators=(",", ":"))
 
 
+def render_result_ndjson(result: dict[str, Any]) -> str:
+    records: list[Any] = [
+        {
+            "type": "meta",
+            "columns": result["columns"],
+            "column_types": result["column_types"],
+            "max_rows": result["max_rows"],
+        },
+        *result["rows"],
+        {
+            "type": "end",
+            "row_count": result["row_count"],
+            "truncated": result["truncated"],
+        },
+    ]
+    return "".join(render_ndjson_record(record) + "\n" for record in records)
+
+
 def render_csv(result: dict[str, Any]) -> str:
     output = io.StringIO(newline="")
     writer = csv.writer(output, lineterminator="\n")

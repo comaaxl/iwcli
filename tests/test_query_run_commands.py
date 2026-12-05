@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 
 from intelli_warehouse_cli.app import create_app
 from intelli_warehouse_cli.credentials import Credential
+from intelli_warehouse_cli.errors import ApiError
 
 
 class Store:
@@ -57,10 +58,11 @@ class Client:
         pass
 
 
-def _app(client: Client) -> typer.Typer:
+def _app(client: Client, *, stdout_is_tty: bool = False) -> typer.Typer:
     return create_app(
         client_factory=lambda profile, api_key: client,
         credential_store_factory=lambda profile: Store(),
+        stdout_is_tty=lambda: stdout_is_tty,
     )
 
 
@@ -118,3 +120,56 @@ def test_query_run_accepts_stdin_sql_and_typed_vars() -> None:
     assert result.exit_code == 0
     assert client.queries[0]["sql"] == "SELECT * FROM hr.employees WHERE active = ${active}"
     assert client.queries[0]["vars"] == {"active": True}
+
+
+def test_query_run_uses_table_for_interactive_terminal() -> None:
+    result = CliRunner().invoke(
+        _app(Client(), stdout_is_tty=True),
+        ["query", "run", "--sql", "SELECT employee_no FROM hr.employees"],
+    )
+
+    assert result.exit_code == 0
+    assert "employee_no" in result.output
+    assert "E001" in result.output
+
+
+def test_query_run_uses_ndjson_when_redirected() -> None:
+    result = CliRunner().invoke(
+        _app(Client(), stdout_is_tty=False),
+        ["query", "run", "--sql", "SELECT employee_no FROM hr.employees"],
+    )
+
+    assert result.exit_code == 0
+    records = [json.loads(line) for line in result.output.splitlines()]
+    assert records == [
+        {"type": "meta", "columns": ["employee_no"], "column_types": ["text"], "max_rows": 100},
+        ["E001"],
+        {"type": "end", "row_count": 1, "truncated": False},
+    ]
+
+
+def test_query_run_writes_api_errors_only_to_stderr() -> None:
+    class FailingClient(Client):
+        def query(
+            self,
+            sql: str,
+            *,
+            vars: dict[str, Any] | None = None,
+            query_id: str | None = None,
+        ) -> dict[str, Any]:
+            raise ApiError(
+                status=400,
+                code="sql_not_readonly",
+                detail="Only readonly SQL is allowed",
+                request_id="req-1",
+                retryable=False,
+            )
+
+    result = CliRunner().invoke(
+        _app(FailingClient()),
+        ["query", "run", "--sql", "DELETE FROM hr.employees"],
+    )
+
+    assert result.exit_code == 4
+    assert result.stdout == ""
+    assert "sql_not_readonly" in result.stderr

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from typing import Any
 
 import typer
@@ -42,6 +43,15 @@ class Client:
         query_id: str | None = None,
     ) -> dict[str, Any]:
         return {}
+
+    def query_stream(
+        self,
+        sql: str,
+        *,
+        vars: dict[str, Any] | None = None,
+        query_id: str | None = None,
+    ) -> Iterator[Any]:
+        return iter(())
 
     def close(self) -> None:
         pass

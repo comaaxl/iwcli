@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -48,6 +49,15 @@ class FakeClient:
         query_id: str | None = None,
     ) -> dict[str, Any]:
         return {}
+
+    def query_stream(
+        self,
+        sql: str,
+        *,
+        vars: dict[str, Any] | None = None,
+        query_id: str | None = None,
+    ) -> Iterator[Any]:
+        return iter(())
 
     def close(self) -> None:
         self.closed = True

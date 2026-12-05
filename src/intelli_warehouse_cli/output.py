@@ -15,6 +15,10 @@ def render_compact_json(result: dict[str, Any]) -> str:
     return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
 
 
+def render_ndjson_record(record: Any) -> str:
+    return json.dumps(record, ensure_ascii=False, separators=(",", ":"))
+
+
 def render_csv(result: dict[str, Any]) -> str:
     output = io.StringIO(newline="")
     writer = csv.writer(output, lineterminator="\n")

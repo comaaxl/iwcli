@@ -5,15 +5,15 @@ from __future__ import annotations
 import json
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Annotated, Protocol
+from typing import Annotated, Any, Protocol
 
 import typer
 
 from intelli_warehouse_cli.client import WarehouseClient
 from intelli_warehouse_cli.credentials import Credential, CredentialStore
-from intelli_warehouse_cli.output import render_compact_json, render_csv, render_table
+from intelli_warehouse_cli.output import render_compact_json, render_csv, render_ndjson_record, render_table
 from intelli_warehouse_cli.profiles import resolve_profile
 from intelli_warehouse_cli.vars import VarsError, load_vars
 
@@ -27,17 +27,25 @@ class StoreLike(Protocol):
 
 
 class ClientLike(Protocol):
-    def tables(self) -> list[dict[str, object]]: ...
+    def tables(self) -> list[dict[str, Any]]: ...
 
-    def columns(self, table: str) -> list[dict[str, object]]: ...
+    def columns(self, table: str) -> list[dict[str, Any]]: ...
 
     def query(
         self,
         sql: str,
         *,
-        vars: dict[str, object] | None = None,
+        vars: dict[str, Any] | None = None,
         query_id: str | None = None,
-    ) -> dict[str, object]: ...
+    ) -> dict[str, Any]: ...
+
+    def query_stream(
+        self,
+        sql: str,
+        *,
+        vars: dict[str, Any] | None = None,
+        query_id: str | None = None,
+    ) -> Iterator[Any]: ...
 
     def close(self) -> None: ...
 
@@ -148,6 +156,43 @@ def create_app(
 
         rendered = _render_query_result(output_format, result)
         typer.echo(rendered, nl=not rendered.endswith("\n"))
+
+    @query_app.command("stream")
+    def query_stream(
+        sql: Annotated[str | None, typer.Option("--sql")] = None,
+        sql_file: Annotated[Path | None, typer.Option("--file")] = None,
+        use_stdin: Annotated[bool, typer.Option("--stdin")] = False,
+        output_path: Annotated[Path | None, typer.Option("--output")] = None,
+        variables: Annotated[list[str] | None, typer.Option("--var")] = None,
+        vars_file: Annotated[Path | None, typer.Option("--vars-file")] = None,
+        profile: Annotated[str, typer.Option("--profile")] = "dev",
+    ) -> None:
+        statement = _read_sql(sql=sql, sql_file=sql_file, use_stdin=use_stdin)
+        try:
+            var_values = load_vars(variables or [], vars_file=vars_file)
+        except VarsError as exc:
+            raise typer.BadParameter(str(exc)) from exc
+
+        client = _authenticated_client(profile)
+        output_handle = output_path.open("w", encoding="utf-8") if output_path is not None else None
+        stream_error = False
+        try:
+            for record in client.query_stream(statement, vars=var_values or None):
+                line = render_ndjson_record(record) + "\n"
+                if output_handle is None:
+                    sys.stdout.write(line)
+                    sys.stdout.flush()
+                else:
+                    output_handle.write(line)
+                    output_handle.flush()
+                if isinstance(record, dict) and record.get("type") == "error":
+                    stream_error = True
+        finally:
+            if output_handle is not None:
+                output_handle.close()
+            client.close()
+        if stream_error:
+            raise typer.Exit(code=5)
 
     return app
 

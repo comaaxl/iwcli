@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +43,15 @@ class Client:
             "max_rows": 100,
             "truncated": False,
         }
+
+    def query_stream(
+        self,
+        sql: str,
+        *,
+        vars: dict[str, Any] | None = None,
+        query_id: str | None = None,
+    ) -> Iterator[Any]:
+        return iter(())
 
     def close(self) -> None:
         pass

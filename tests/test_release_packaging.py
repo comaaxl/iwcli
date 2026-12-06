@@ -52,8 +52,8 @@ def test_release_archive_contains_chinese_manuals(tmp_path: Path) -> None:
 
     with tarfile.open(archive, "r:gz") as bundle:
         names = bundle.getnames()
-    assert "iwcli-0.1.0-macos-arm64/iwcli操作手册.md" in names
-    assert "iwcli-0.1.0-macos-arm64/WarehouseClient开发手册.md" in names
+    assert "iwcli-0.1.0-macos-arm64/docs/iwcli操作手册.md" in names
+    assert "iwcli-0.1.0-macos-arm64/docs/WarehouseClient开发手册.md" in names
 
 
 def test_windows_release_uses_zip_archive(tmp_path: Path) -> None:

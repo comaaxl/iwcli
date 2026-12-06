@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from intelli_warehouse_cli.client import WarehouseClient, detect_client_platform
-from intelli_warehouse_cli.errors import StreamProtocolError
+from intelli_warehouse_cli.errors import ApiError, StreamProtocolError
 from intelli_warehouse_cli.version import __version__
 
 
@@ -124,6 +124,25 @@ def test_client_rejects_stream_without_terminal_record() -> None:
 
     with pytest.raises(StreamProtocolError, match="terminal"):
         list(_client(handler).query_stream("SELECT employee_no FROM hr.employees"))
+
+
+def test_client_reads_stream_error_body_before_raising_api_error() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            400,
+            headers={"Content-Type": "application/problem+json"},
+            stream=httpx.ByteStream(
+                b'{"type":"urn:warehouse-mcp:error:table_not_allowed","title":"Invalid query request",'
+                b'"status":400,"detail":"Objects are not allowed: dwa.secret","code":"table_not_allowed",'
+                b'"request_id":"req-1","retryable":false}'
+            ),
+        )
+
+    with pytest.raises(ApiError) as exc_info:
+        list(_client(handler).query_stream("SELECT * FROM dwa.secret"))
+
+    assert exc_info.value.code == "table_not_allowed"
+    assert exc_info.value.request_id == "req-1"
 
 
 def test_client_rejects_terminal_error_stream() -> None:

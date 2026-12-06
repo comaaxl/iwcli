@@ -96,6 +96,8 @@ class WarehouseClient:
         if query_id is not None:
             payload["query_id"] = query_id
         with self._http.stream("POST", "/api/v1/query/stream", json=payload) as response:
+            if response.status_code >= 400:
+                response.read()
             raise_for_status(response)
             saw_meta = False
             column_count: int | None = None

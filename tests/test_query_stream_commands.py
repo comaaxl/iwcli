@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 
 from intelli_warehouse_cli.app import create_app
 from intelli_warehouse_cli.credentials import Credential
+from intelli_warehouse_cli.errors import ApiError
 
 
 class Store:
@@ -213,3 +214,31 @@ def test_query_stream_terminal_error_does_not_publish_output(tmp_path: Path) -> 
 
     assert result.exit_code == 5
     assert output.exists() is False
+
+
+def test_query_stream_permission_error_uses_governance_exit_code() -> None:
+    class DeniedClient(Client):
+        def query_stream(
+            self,
+            sql: str,
+            *,
+            vars: dict[str, Any] | None = None,
+            query_id: str | None = None,
+        ) -> Iterator[Any]:
+            raise ApiError(
+                status=400,
+                code="table_not_allowed",
+                detail="Objects are not allowed: dwa.secret",
+                request_id="req-1",
+                retryable=False,
+            )
+            yield  # pragma: no cover
+
+    result = CliRunner().invoke(
+        _app(DeniedClient([])),
+        ["query", "stream", "--sql", "SELECT * FROM dwa.secret"],
+    )
+
+    assert result.exit_code == 4
+    assert "table_not_allowed" in result.stderr
+    assert "Traceback" not in result.stderr

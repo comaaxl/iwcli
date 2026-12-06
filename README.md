@@ -2,8 +2,10 @@
 
 `iwcli` 通过 Warehouse `/api/v1` 接口访问数仓，不直接连接 PostgreSQL。
 
-安装、凭据、命令示例和 Python 客户端用法见
-`docs/cli-warehouse-client-manual.md`。
+使用文档：
+
+- 小白上手和全部命令示例：`docs/iwcli操作手册.md`
+- Python 客户端开发指南：`docs/WarehouseClient开发手册.md`
 
 ## Profile
 

@@ -19,10 +19,11 @@ def test_distribution_manifest_and_release_checklist_are_release_ready() -> None
         "linux-arm64",
         "wheel",
     }
-    assert manifest["source_repository"] == "GitHub private main repository"
+    assert manifest["source_repository"] == "https://github.com/comaaxl/iwcli"
     assert "GitLab" in checklist
     assert "SHA-256" in checklist
-    assert "源码仍只在 GitHub" in checklist
+    assert "公开 GitHub 独立仓库" in checklist
+    assert "iwcli --version" in checklist
 
 
 def test_chinese_user_and_developer_manuals_are_linked() -> None:
@@ -33,3 +34,5 @@ def test_chinese_user_and_developer_manuals_are_linked() -> None:
     assert (docs_root / "WarehouseClient开发手册.md").is_file()
     assert "docs/iwcli操作手册.md" in readme
     assert "docs/WarehouseClient开发手册.md" in readme
+    assert "cd cli" not in (docs_root / "iwcli操作手册.md").read_text(encoding="utf-8")
+    assert "cd cli" not in (docs_root / "WarehouseClient开发手册.md").read_text(encoding="utf-8")

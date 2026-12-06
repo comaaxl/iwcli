@@ -1,33 +1,33 @@
 # intelli-warehouse-cli
 
-`iwcli` provides scriptable access to the Warehouse `/api/v1` API without a direct
-PostgreSQL connection.
+`iwcli` 通过 Warehouse `/api/v1` 接口访问数仓，不直接连接 PostgreSQL。
 
-## Profiles
+安装、凭据、命令示例和 Python 客户端用法见
+`docs/cli-warehouse-client-manual.md`。
 
-- `dev`: `http://127.0.0.1:8000`
-- `test`: `http://10.211.55.5:8000`
-- `prod`: requires `WAREHOUSE_BASE_URL`
+## Profile
 
-## Basic usage
+- `dev`：`http://127.0.0.1:8000`
+- `test`：`http://10.211.55.5:8000`
+- `prod`：需设置 `WAREHOUSE_BASE_URL`
+
+## 基础用法
 
 ```bash
 iwcli auth login --profile test
 iwcli tables --profile test
 iwcli columns dwa.orders --profile test
 iwcli query run --sql "SELECT 1" --profile test
+cat query.sql | iwcli query run --stdin --profile test
 iwcli query stream --sql "SELECT * FROM dwa.orders" --profile test
 iwcli download --sql "SELECT * FROM dwa.orders" --output orders.csv --profile test
 ```
 
-Use `--var name=value` or `--vars-file vars.json` for `${name}` parameters.
-Output files are written atomically and are not overwritten unless `--force` is set.
-`download --retry` only retries the token-authenticated file download. Export
-creation is intentionally single-shot so a lost response cannot create duplicate exports.
+使用 `--var name=value` 或 `--vars-file vars.json` 传入 `${name}` 参数。
+输出文件先写临时文件，成功后原子改名；默认拒绝覆盖，需 `--force` 才覆盖。
+`download --retry` 只重试 token 下载，不重试导出创建，避免响应丢失后重复创建导出。
 
-## Security
+## 安全
 
-The first release permits HTTP so private test servers can be used directly.
-HTTP transports the Bearer API key without encryption. Use HTTPS before sending
-credentials over an untrusted network. API keys are never accepted as command-line
-arguments and are not written to shell output.
+第一版允许 HTTP，仅适用于可信内网。HTTP 会明文传输 Bearer API Key；
+跨不可信网络前必须先部署 HTTPS。API Key 不接受命令行位置参数，也不会输出到 shell。

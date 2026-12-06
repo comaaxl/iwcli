@@ -24,4 +24,4 @@ def test_distribution_manifest_and_release_checklist_are_release_ready() -> None
     assert manifest["source_repository"] == "GitHub private main repository"
     assert "GitLab" in checklist
     assert "SHA-256" in checklist
-    assert "source remains on GitHub" in checklist
+    assert "源码仍只在 GitHub" in checklist

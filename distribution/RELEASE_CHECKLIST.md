@@ -1,13 +1,13 @@
-# Manual Release Checklist
+# 手工发布检查清单
 
-- Confirm the source remains on GitHub; GitLab hosts only release artifacts.
-- Update the CLI version in `pyproject.toml` and `version.py`.
-- Run CLI tests, ruff, and mypy.
-- Build the wheel and every supported platform binary on a matching runner.
-- Create `.tar.gz` or `.zip` archives containing the binary and README.
-- Generate SHA-256 checksums from the final archives and wheel.
-- Pass the wheel to `package_release.py --wheel` so `SHA256SUMS` aggregates every artifact.
-- Install the artifacts with `install.sh` or `install.ps1` and smoke-test `iwcli version`.
-- Populate `manifest.example.json`, rename it to the release manifest, and verify every checksum.
-- Upload the wheel, platform archives, installers, README, checksums, and manifest to the private GitLab distribution project.
-- Do not upload or mirror the CLI source repository to GitLab.
+- 确认源码仍只在 GitHub 私有主仓库；GitLab 只存放发布产物。
+- 更新 `pyproject.toml` 和 `version.py` 中的 CLI 版本。
+- 运行 CLI 测试、ruff 和 mypy。
+- 在匹配的平台 runner 上构建 wheel 和全部平台二进制。
+- 创建包含二进制和 README 的 `.tar.gz` 或 `.zip` 压缩包。
+- 为最终压缩包和 wheel 生成 SHA-256 校验和。
+- 将 wheel 传给 `package_release.py --wheel`，让 `SHA256SUMS` 覆盖全部产物。
+- 用 `install.sh` 或 `install.ps1` 安装产物，并冒烟测试 `iwcli version`。
+- 填充 `manifest.example.json`，重命名为正式发布 manifest，并核对每个 checksum。
+- 将 wheel、平台压缩包、安装脚本、README、checksums 和 manifest 上传到 GitLab 私有分发项目。
+- 不上传或在 GitLab 维护第二份 CLI 源码。

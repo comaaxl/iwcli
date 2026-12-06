@@ -9,6 +9,10 @@ from pathlib import Path
 from intelli_warehouse_cli.release import build_release_archive
 
 ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_MANUALS = (
+    ROOT.parent / "docs" / "iwcli操作手册.md",
+    ROOT.parent / "docs" / "WarehouseClient开发手册.md",
+)
 
 
 def main() -> int:
@@ -18,8 +22,10 @@ def main() -> int:
     parser.add_argument("--target", required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--readme", type=Path, default=ROOT / "README.md")
+    parser.add_argument("--manual", type=Path, action="append")
     parser.add_argument("--wheel", type=Path, action="append", default=[])
     args = parser.parse_args()
+    manuals = tuple(args.manual) if args.manual else DEFAULT_MANUALS
     archive, checksums = build_release_archive(
         binary=args.binary,
         readme=args.readme,
@@ -27,6 +33,7 @@ def main() -> int:
         target=args.target,
         output_dir=args.output_dir,
         extra_artifacts=tuple(args.wheel),
+        manuals=manuals,
     )
     print(archive)
     print(checksums)

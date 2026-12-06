@@ -16,6 +16,7 @@ def build_release_archive(
     target: str,
     output_dir: Path,
     extra_artifacts: tuple[Path, ...] = (),
+    manuals: tuple[Path, ...] = (),
 ) -> tuple[Path, Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
     bundle_name = f"iwcli-{version}-{target}"
@@ -24,11 +25,15 @@ def build_release_archive(
         with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
             bundle.write(binary, f"{bundle_name}/{binary.name}")
             bundle.write(readme, f"{bundle_name}/README.md")
+            for manual in manuals:
+                bundle.write(manual, f"{bundle_name}/{manual.name}")
     else:
         archive = output_dir / f"{bundle_name}.tar.gz"
         with tarfile.open(archive, "w:gz") as bundle:
             bundle.add(binary, arcname=f"{bundle_name}/{binary.name}")
             bundle.add(readme, arcname=f"{bundle_name}/README.md")
+            for manual in manuals:
+                bundle.add(manual, arcname=f"{bundle_name}/{manual.name}")
 
     checksums = output_dir / "SHA256SUMS"
     _update_checksums(checksums, (archive, *extra_artifacts))

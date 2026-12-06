@@ -379,9 +379,9 @@ def create_app(
             "bash": (
                 "_iwcli_complete() {\n"
                 "  local cur prev\n"
-                "  cur=\"${COMP_WORDS[COMP_CWORD]}\"\n"
-                "  prev=\"${COMP_WORDS[COMP_CWORD-1]}\"\n"
-                "  case \"$prev\" in\n"
+                '  cur="${COMP_WORDS[COMP_CWORD]}"\n'
+                '  prev="${COMP_WORDS[COMP_CWORD-1]}"\n'
+                '  case "$prev" in\n'
                 "    iwcli) COMPREPLY=( $(compgen -W "
                 "'auth tables columns query download completion update version' -- \"$cur\") );;\n"
                 "    auth) COMPREPLY=( $(compgen -W 'login status logout' -- \"$cur\") );;\n"
@@ -398,7 +398,7 @@ def create_app(
                 "  commands=(auth tables columns query download completion update version)\n"
                 "  _describe 'command' commands\n"
                 "}\n"
-                "_iwcli \"$@\""
+                '_iwcli "$@"'
             ),
             "fish": (
                 "complete -c iwcli -f -a 'auth tables columns query download completion update version'\n"
@@ -409,7 +409,7 @@ def create_app(
                 "Register-ArgumentCompleter -Native -CommandName iwcli -ScriptBlock {\n"
                 "  param($wordToComplete)\n"
                 "  'auth','tables','columns','query','download','completion','update','version' |\n"
-                "    Where-Object { $_ -like \"$wordToComplete*\" }\n"
+                '    Where-Object { $_ -like "$wordToComplete*" }\n'
                 "}"
             ),
         }

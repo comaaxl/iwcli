@@ -43,7 +43,7 @@ def test_inline_vars_accept_typed_values_and_override_file(tmp_path: Path) -> No
             "active=true",
             "limit=20",
             "name=alice",
-            "regions=[\"north\",\"south\"]",
+            'regions=["north","south"]',
         ],
         vars_file=path,
     )

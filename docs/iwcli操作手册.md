@@ -1,0 +1,532 @@
+# iwcli 操作手册
+
+`iwcli` 是智能数仓的命令行工具。它不直接连接 PostgreSQL，只通过 Warehouse `/api/v1` 接口取数，因此会继续使用你的个人 API Key、SQL 白名单、RLS 行级权限和审计。
+
+这份手册面向第一次使用的同学：按顺序复制命令即可完成登录、查表、查询、导出和退出。
+
+## 1. 准备工作
+
+开始前需要三样东西：
+
+1. 智能数仓账号，且账号未被禁用。
+2. 个人 API Key。
+3. 服务地址。
+
+获取 API Key：
+
+1. 用浏览器打开智能数仓管理后台。
+2. 登录后进入左侧「MCP 配置」。
+3. 复制当前 API Key；如果 Key 已过期或失效，点击「重新生成 API Key」。
+
+API Key 是个人凭据，不要发到群里、写进代码或提交到 Git。
+
+常用服务地址：
+
+| Profile | 地址 | 适用 |
+|---|---|---|
+| `dev` | `http://127.0.0.1:8000` | 本机开发服务 |
+| `test` | `http://10.211.55.5:8000` | 测试环境 |
+| `prod` | 需要设置 `WAREHOUSE_BASE_URL` | 生产环境 |
+
+生产环境必须先设置地址：
+
+```bash
+export WAREHOUSE_BASE_URL="https://你的生产地址"
+```
+
+## 2. 安装和验证
+
+### 方式一：安装 wheel
+
+从发布包中找到 wheel 文件，例如：
+
+```text
+intelli_warehouse_cli-0.1.0-py3-none-any.whl
+```
+
+安装：
+
+```bash
+uv tool install /path/to/intelli_warehouse_cli-0.1.0-py3-none-any.whl
+```
+
+验证：
+
+```bash
+iwcli --version
+```
+
+### 方式二：安装平台包
+
+下载对应平台的压缩包后，按包内说明执行：
+
+```bash
+./install.sh
+```
+
+Windows 使用：
+
+```powershell
+.\install.ps1
+```
+
+### 方式三：源码运行
+
+在仓库目录执行：
+
+```bash
+cd cli
+uv run iwcli --version
+```
+
+后续示例默认已安装 `iwcli`。如果使用源码运行，把命令里的 `iwcli` 换成 `uv run iwcli`。
+
+## 3. 五分钟完成第一次查询
+
+### 第一步：登录测试环境
+
+```bash
+iwcli auth login --profile test
+```
+
+系统会提示输入 API Key。输入时不会回显，粘贴后按回车。
+
+### 第二步：确认登录状态
+
+```bash
+iwcli auth status --profile test
+```
+
+正常输出类似：
+
+```text
+Authenticated for profile test via keyring
+```
+
+### 第三步：查看可用表
+
+```bash
+iwcli tables --profile test
+```
+
+如果安装了 `jq`，只看表名和中文名：
+
+```bash
+iwcli tables --profile test | jq -r '.[] | "\(.schema).\(.table_name) \(.name_zh)"'
+```
+
+### 第四步：执行第一条查询
+
+```bash
+iwcli query run \
+  --profile test \
+  --format table \
+  --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 100"
+```
+
+能看到表格结果，说明登录、权限、SQL 治理和取数链路都通了。
+
+### 第五步：退出登录
+
+```bash
+iwcli auth logout --profile test
+```
+
+## 4. 登录、状态和退出
+
+### 登录
+
+交互式输入 Key：
+
+```bash
+iwcli auth login --profile test
+```
+
+脚本中从环境变量读取 Key：
+
+```bash
+printf '%s\n' "$WAREHOUSE_API_KEY" | iwcli auth login --profile test --stdin
+```
+
+### 查看状态
+
+```bash
+iwcli auth status --profile test
+```
+
+输出只显示凭据来源，不会显示 Key 原文。
+
+### 退出
+
+```bash
+iwcli auth logout --profile test
+```
+
+退出只影响当前 profile，不影响其他 profile。
+
+### 免登录方式
+
+如果不想保存 Key，可以直接使用环境变量：
+
+```bash
+export WAREHOUSE_API_KEY="你的APIKey"
+export WAREHOUSE_PROFILE=test
+iwcli tables
+```
+
+凭据查找顺序：
+
+1. `WAREHOUSE_API_KEY` 环境变量；
+2. 当前 profile 的系统密钥链；
+3. 权限为 0600 的本地配置文件。
+
+## 5. 查看表和字段
+
+### 查看所有可用表
+
+```bash
+iwcli tables --profile test
+```
+
+输出是 JSON 数组，每项包含表名、中文名、描述、主题域和示例 SQL 等字段。
+
+查看第一张表摘要：
+
+```bash
+iwcli tables --profile test | jq '.[0]'
+```
+
+### 查看某张表的字段
+
+```bash
+iwcli columns dwa.ta_bsc_total_detail_d --profile test
+```
+
+查看前三个字段：
+
+```bash
+iwcli columns dwa.ta_bsc_total_detail_d --profile test | jq '.[0:3]'
+```
+
+输出包含字段名、类型、中文注释、是否可空、是否分区字段等信息。
+
+## 6. 查询数据：query run
+
+### 基本命令
+
+```bash
+iwcli query run --profile test --sql "SELECT 1 AS value"
+```
+
+### 指定输出格式
+
+支持四种格式：
+
+```bash
+iwcli query run --profile test --format table --sql "SELECT 1 AS value"
+iwcli query run --profile test --format json --sql "SELECT 1 AS value"
+iwcli query run --profile test --format ndjson --sql "SELECT 1 AS value"
+iwcli query run --profile test --format csv --sql "SELECT 1 AS value"
+```
+
+规则：
+
+- 终端交互时默认 `table`；
+- 重定向或管道时默认 `ndjson`；
+- 显式传 `--format` 时以传参为准。
+
+### 查询真实表
+
+```bash
+iwcli query run \
+  --profile test \
+  --format table \
+  --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 100"
+```
+
+### 从 SQL 文件查询
+
+创建 `query.sql`：
+
+```sql
+SELECT
+    day_id,
+    platform,
+    prod_dept,
+    indicator_name,
+    achieved_value,
+    score
+FROM dwa.ta_bsc_total_detail_d
+WHERE day_id = ${day_id}
+ORDER BY platform, indicator_name;
+```
+
+执行：
+
+```bash
+iwcli query run \
+  --profile test \
+  --file query.sql \
+  --var day_id=20261205
+```
+
+### 从标准输入查询
+
+```bash
+cat query.sql | iwcli query run --stdin --profile test
+```
+
+### 保存到文件
+
+保存 CSV：
+
+```bash
+iwcli query run \
+  --profile test \
+  --format csv \
+  --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 1000" \
+  --output bsc.csv
+```
+
+保存 JSON：
+
+```bash
+iwcli query run \
+  --profile test \
+  --format json \
+  --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 1000" \
+  --output bsc.json
+```
+
+目标文件已存在时会拒绝覆盖。确认要覆盖时加 `--force`：
+
+```bash
+iwcli query run \
+  --profile test \
+  --format csv \
+  --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 1000" \
+  --output bsc.csv \
+  --force
+```
+
+## 7. 参数化查询
+
+SQL 中使用 `${变量名}`，命令行传值。后端会用 psycopg 参数绑定，不会拼接 SQL。
+
+### 单个参数
+
+```bash
+iwcli query run \
+  --profile test \
+  --file query.sql \
+  --var day_id=20261205
+```
+
+### 多个参数
+
+```bash
+iwcli query run \
+  --profile test \
+  --file query.sql \
+  --var day_id=20261205 \
+  --var platform=数智化部
+```
+
+### 使用 JSON 参数文件
+
+创建 `vars.json`：
+
+```json
+{
+  "day_id": 20261205,
+  "platforms": ["数智化部", "智能安全事业群"],
+  "only_last_day": true
+}
+```
+
+执行：
+
+```bash
+iwcli query run \
+  --profile test \
+  --file query.sql \
+  --vars-file vars.json
+```
+
+说明：
+
+- `--var` 传进去的值按字符串处理；
+- `--vars-file` 保留 JSON 类型，例如 number、boolean、null、数组和字符串；
+- 数组适合配合 `= ANY(${变量})` 使用。
+
+## 8. 流式查询：query stream
+
+流式查询适合大结果集。它边查边输出 NDJSON，不会先在客户端攒完整结果。
+
+输出到屏幕：
+
+```bash
+iwcli query stream \
+  --profile test \
+  --sql "SELECT * FROM dwt.tt_hrm_perf_kpi_detail_d LIMIT 100000"
+```
+
+输出到文件：
+
+```bash
+iwcli query stream \
+  --profile test \
+  --sql "SELECT * FROM dwt.tt_hrm_perf_kpi_detail_d LIMIT 100000" \
+  --output kpi.ndjson
+```
+
+指定 query id：
+
+```bash
+iwcli query stream \
+  --profile test \
+  --query-id my-kpi-query-001 \
+  --sql "SELECT * FROM dwt.tt_hrm_perf_kpi_detail_d LIMIT 100000" \
+  --output kpi.ndjson
+```
+
+NDJSON 记录顺序：
+
+1. meta 记录：列名、类型和行数上限；
+2. 数据记录：与 `columns` 对齐的数组；
+3. 终止记录：`end` 表示成功，`error` 表示失败。
+
+示例：
+
+```text
+{"type":"meta","columns":["id","amount"],...}
+["9007199254740993","120.50"]
+{"type":"end","row_count":1,"truncated":false}
+```
+
+查询执行中按 `Ctrl-C`，CLI 会调用取消接口并退出。已开始输出的流不会自动重试。
+
+## 9. 下载文件：download
+
+`download` 会自动完成两步：
+
+1. 服务端用 COPY 流式生成文件；
+2. CLI 用下载 token 把文件保存到本地。
+
+导出 CSV：
+
+```bash
+iwcli download \
+  --profile test \
+  --sql "SELECT * FROM dwt.tt_sales_order_contract_d LIMIT 1000" \
+  --output contracts.csv
+```
+
+导出 text：
+
+```bash
+iwcli download \
+  --profile test \
+  --format text \
+  --sql "SELECT * FROM dwt.tt_sales_order_contract_d LIMIT 1000" \
+  --output contracts.txt
+```
+
+从 SQL 文件导出：
+
+```bash
+iwcli download \
+  --profile test \
+  --file query.sql \
+  --var day_id=20261205 \
+  --output result.csv
+```
+
+只重试下载阶段：
+
+```bash
+iwcli download \
+  --profile test \
+  --retry 3 \
+  --sql "SELECT * FROM dwt.tt_sales_order_contract_d LIMIT 1000" \
+  --output contracts.csv
+```
+
+导出创建是单次请求，`--retry` 不会重复创建导出，避免响应丢失后生成两份文件。
+
+## 10. 重试、补全和版本
+
+### 查询重试
+
+```bash
+iwcli query run \
+  --profile test \
+  --retry 3 \
+  --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 1000"
+```
+
+只重试网络错误、429 和临时 5xx。认证、SQL 语法、白名单和权限错误不会重试。
+
+### 安装命令补全
+
+```bash
+iwcli --install-completion
+```
+
+### 查看补全脚本
+
+```bash
+iwcli completion bash
+iwcli completion zsh
+iwcli completion fish
+iwcli completion powershell
+```
+
+### 检查更新
+
+```bash
+iwcli update --check
+```
+
+如果没有配置 `WAREHOUSE_CLI_UPDATE_URL`，会提示未配置，不会自动升级。
+
+### 查看版本
+
+```bash
+iwcli --version
+```
+
+## 11. 常见错误和处理
+
+| 现象 | 可能原因 | 处理 |
+|---|---|---|
+| `Not authenticated for profile test` | 没登录或 Key 为空 | 执行 `iwcli auth login --profile test` |
+| `invalid_api_key` | Key 错误、过期或已重置 | 到 Web 端重新生成 Key |
+| `api_key_expired` | Key 超过有效期 | 到 Web 端续期或重新生成 |
+| `sql_not_readonly` | SQL 不是只读查询 | 只使用 SELECT 或 WITH 查询 |
+| `table_not_allowed` | 表不在你的白名单 | 先执行 `iwcli tables` 查看可用表 |
+| `network_error` | 地址、代理或防火墙问题 | 检查 profile 和 `WAREHOUSE_BASE_URL` |
+| `file_exists` | 输出文件已存在 | 换文件名或确认后加 `--force` |
+| 流式输出后退出码非 0 | 流中途失败或被取消 | 查看最后的 `error` 记录和 request id |
+
+## 12. 安全和审计
+
+- API Key 不要共享；泄露后立即在 Web 端重新生成。
+- 当前测试环境使用 HTTP，只适合可信内网；跨不可信网络前必须使用 HTTPS。
+- 不要把 Key 写进 shell 历史、代码、日志或文档。
+- CLI 所有请求都会走统一闸门、SQL 白名单、RLS 和审计。
+- 审计通道是 `cli_client`，不会写门户行为事件。
+
+## 13. 快速命令速查
+
+```bash
+iwcli auth login --profile test
+iwcli auth status --profile test
+iwcli auth logout --profile test
+iwcli tables --profile test
+iwcli columns dwa.ta_bsc_total_detail_d --profile test
+iwcli query run --profile test --format table --sql "SELECT 1 AS value"
+iwcli query run --profile test --file query.sql --var day_id=20261205
+iwcli query stream --profile test --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 10000"
+iwcli download --profile test --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 100" --output result.csv
+```

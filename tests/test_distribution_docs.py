@@ -7,9 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_distribution_manifest_and_release_checklist_are_release_ready() -> None:
-    manifest = json.loads(
-        (ROOT / "distribution" / "manifest.example.json").read_text(encoding="utf-8")
-    )
+    manifest = json.loads((ROOT / "distribution" / "manifest.example.json").read_text(encoding="utf-8"))
     checklist = (ROOT / "distribution" / "RELEASE_CHECKLIST.md").read_text(encoding="utf-8")
 
     targets = {artifact["target"] for artifact in manifest["artifacts"]}
@@ -28,10 +26,10 @@ def test_distribution_manifest_and_release_checklist_are_release_ready() -> None
 
 
 def test_chinese_user_and_developer_manuals_are_linked() -> None:
-    repo_root = ROOT.parent
+    docs_root = ROOT / "docs" if (ROOT / "docs").is_dir() else ROOT.parent / "docs"
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
-    assert (repo_root / "docs" / "iwcli操作手册.md").is_file()
-    assert (repo_root / "docs" / "WarehouseClient开发手册.md").is_file()
+    assert (docs_root / "iwcli操作手册.md").is_file()
+    assert (docs_root / "WarehouseClient开发手册.md").is_file()
     assert "docs/iwcli操作手册.md" in readme
     assert "docs/WarehouseClient开发手册.md" in readme

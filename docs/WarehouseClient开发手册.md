@@ -1,0 +1,378 @@
+# WarehouseClient 开发手册
+
+`WarehouseClient` 是 `intelli-warehouse-cli` 包内置的 Python 客户端库。应用后端、脚本和内部工具可以用它访问 Warehouse `/api/v1`，不需要数据库连接串。
+
+它和 `iwcli` 使用同一套接口、鉴权、SQL 治理、RLS 和审计；区别是 `WarehouseClient` 面向 Python 代码，适合集成到你自己的程序里。
+
+## 1. 安装
+
+### 安装 wheel
+
+```bash
+uv add /path/to/intelli_warehouse_cli-0.1.0-py3-none-any.whl
+```
+
+或使用 pip：
+
+```bash
+python -m pip install /path/to/intelli_warehouse_cli-0.1.0-py3-none-any.whl
+```
+
+### 仓库内开发运行
+
+```bash
+cd cli
+uv run python your_script.py
+```
+
+验证安装：
+
+```python
+from intelli_warehouse_cli.client import WarehouseClient
+
+print(WarehouseClient)
+```
+
+## 2. 最小可用示例
+
+```python
+import os
+
+from intelli_warehouse_cli.client import WarehouseClient
+
+api_key = os.environ["WAREHOUSE_API_KEY"]
+
+with WarehouseClient(
+    base_url="http://10.211.55.5:8000",
+    api_key=api_key,
+) as client:
+    result = client.query("SELECT 1 AS value")
+    print(result)
+```
+
+先设置环境变量：
+
+```bash
+export WAREHOUSE_API_KEY="你的APIKey"
+```
+
+不要把 Key 写进 Python 字符串或提交到 Git。
+
+## 3. 初始化参数
+
+```python
+WarehouseClient(
+    base_url="http://10.211.55.5:8000",
+    api_key=api_key,
+    client_name="my-app",
+    client_version="1.0.0",
+    client_platform="my-platform",
+    timeout=120.0,
+)
+```
+
+| 参数 | 说明 |
+|---|---|
+| `base_url` | Warehouse 服务地址，末尾斜杠可有可无 |
+| `api_key` | 个人 API Key |
+| `client_name` | 审计中的应用名，建议每个应用固定一个 |
+| `client_version` | 调用方版本，便于审计追踪 |
+| `client_platform` | 调用方平台，默认自动识别 |
+| `timeout` | HTTP 超时时间，单位秒 |
+
+`client_name`、`client_version` 和 `client_platform` 会进入服务端审计 details，方便区分不同调用方。
+
+## 4. 查看元数据
+
+### 查看可用表
+
+```python
+tables = client.tables()
+print(len(tables))
+print(tables[0])
+```
+
+返回 `list[dict]`，常见字段包括：
+
+- `schema`
+- `table_name`
+- `name_zh`
+- `description`
+- `domain`
+- `notes`
+- `example_sql`
+
+### 查看字段
+
+```python
+columns = client.columns("dwa.ta_bsc_total_detail_d")
+print(len(columns))
+print(columns[0])
+```
+
+表名格式必须是 `schema.table_name`。
+
+## 5. 普通查询
+
+```python
+result = client.query(
+    "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 1000"
+)
+print(result["row_count"])
+print(result["columns"])
+print(result["rows"][0])
+```
+
+返回结构：
+
+```python
+{
+    "columns": ["day_id", "platform"],
+    "column_types": ["numeric", "character varying"],
+    "rows": [[20261205, "数智化部"]],
+    "row_count": 1,
+    "max_rows": 500000,
+    "truncated": False,
+}
+```
+
+行数据是数组，顺序与 `columns` 一致：
+
+```python
+row = result["rows"][0]
+value = dict(zip(result["columns"], row))
+print(value["platform"])
+```
+
+类型约定：
+
+- boolean 保持 `True` / `False`；
+- bigint 和 numeric 用字符串保留精度；
+- date/time 使用 ISO 8601 字符串；
+- jsonb 返回 dict/list；
+- 数组返回 Python list。
+
+## 6. 参数化查询
+
+SQL 使用 `${变量名}`，参数用 dict 传入。
+
+```python
+result = client.query(
+    """
+    SELECT *
+    FROM dwa.ta_bsc_total_detail_d
+    WHERE day_id = ${day_id}
+    """,
+    vars={"day_id": 20261205},
+)
+```
+
+数组参数：
+
+```python
+result = client.query(
+    """
+    SELECT *
+    FROM dwa.ta_bsc_total_detail_d
+    WHERE platform = ANY(${platforms})
+    """,
+    vars={"platforms": ["数智化部", "智能安全事业群"]},
+)
+```
+
+后端使用 psycopg 绑定参数，不会拼接 SQL。
+
+## 7. 流式查询
+
+```python
+records = client.query_stream(
+    "SELECT * FROM dwt.tt_hrm_perf_kpi_detail_d LIMIT 100000",
+    query_id="my-app-query-001",
+)
+
+row_count = 0
+for record in records:
+    if record["type"] == "meta":
+        columns = record["columns"]
+    elif isinstance(record, list):
+        row_count += 1
+    elif record["type"] == "end":
+        print(record["row_count"], record["truncated"])
+    elif record["type"] == "error":
+        raise RuntimeError(record["detail"])
+```
+
+记录顺序：
+
+1. `{"type": "meta", ...}`
+2. 与 `columns` 对齐的数组
+3. `{"type": "end", ...}` 或 `{"type": "error", ...}`
+
+`WarehouseClient` 会校验：
+
+- 必须有 meta；
+- 不能有多条 meta；
+- 行宽度必须与 `columns` 一致；
+- 必须有终止记录；
+- 终止记录之后不能再有数据。
+
+## 8. 取消查询
+
+先给流式查询指定 `query_id`，需要取消时调用 `cancel()`。
+
+```python
+query_id = "my-app-query-001"
+
+records = client.query_stream(
+    "SELECT * FROM dwt.tt_hrm_perf_kpi_detail_d LIMIT 100000",
+    query_id=query_id,
+)
+
+for record in records:
+    if should_cancel(record):
+        cancelled = client.cancel(query_id)
+        print(f"cancelled={cancelled}")
+        break
+```
+
+取消成功时：
+
+- 服务端停止继续输出数据；
+- 流会以 `error` 记录结束，`detail` 为 `query_cancelled`；
+- 审计记录 `governance.cancelled`；
+- 客户端调用方应按业务需要处理这个终止记录。
+
+不要把别人的 `query_id` 传给自己的取消方法。服务端会校验查询归属，只能取消自己的查询。
+
+## 9. 下载文件
+
+下载分两步：
+
+1. `create_download()` 创建服务端导出；
+2. `download_file()` 把文件保存到本地。
+
+```python
+from pathlib import Path
+
+export = client.create_download(
+    "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 1000",
+    file_format="csv",
+)
+
+print(export["row_count"])
+print(export["file_size"])
+print(export["expires_in"])
+
+output = Path("bsc.csv")
+client.download_file(export["download_url"], output)
+```
+
+带参数导出：
+
+```python
+export = client.create_download(
+    """
+    SELECT *
+    FROM dwa.ta_bsc_total_detail_d
+    WHERE day_id = ${day_id}
+    """,
+    file_format="csv",
+    vars={"day_id": 20261205},
+)
+
+client.download_file(export["download_url"], Path("bsc.csv"))
+```
+
+注意：
+
+- `file_format` 支持 `csv` 和 `text`；
+- `download_file()` 只允许访问与 `base_url` 同源的下载地址；
+- 下载 URL 由服务端返回，不要自己拼接；
+- 导出创建是单次请求，业务代码不要对这一步做自动重试。
+
+## 10. 错误处理
+
+```python
+from intelli_warehouse_cli.errors import ApiError, StreamProtocolError
+
+try:
+    result = client.query("SELECT * FROM public.nowhere")
+except ApiError as exc:
+    print(exc.status)
+    print(exc.code)
+    print(exc.detail)
+    print(exc.request_id)
+    print(exc.retryable)
+except StreamProtocolError as exc:
+    print(exc.detail)
+    print(exc.code)
+```
+
+常用错误字段：
+
+| 字段 | 说明 |
+|---|---|
+| `status` | HTTP 状态码 |
+| `code` | 服务端稳定错误码 |
+| `detail` | 人能读懂的错误说明 |
+| `request_id` | 用于查审计和服务端日志 |
+| `retryable` | 是否适合重试 |
+
+常见错误：
+
+| code | 处理 |
+|---|---|
+| `invalid_api_key` | 检查 API Key，必要时重新生成 |
+| `api_key_expired` | 续期或重新生成 Key |
+| `sql_not_readonly` | 只执行 SELECT/WITH |
+| `table_not_allowed` | 先调用 `tables()` 查看可用表 |
+| `concurrency_exceeded` | 稍后重试或降低并发 |
+| `stream_failed` | 查看终止 `error` 记录 |
+| `stream_incomplete` | 流没有正常终止，不要使用部分数据当完整结果 |
+
+## 11. 关闭客户端
+
+推荐使用 `with`：
+
+```python
+with WarehouseClient(base_url=base_url, api_key=api_key) as client:
+    client.tables()
+```
+
+手动管理时必须关闭：
+
+```python
+client = WarehouseClient(base_url=base_url, api_key=api_key)
+try:
+    client.tables()
+finally:
+    client.close()
+```
+
+## 12. 审计和安全
+
+- 审计通道固定为 `cli_client`。
+- 请求会记录客户端名称、版本、平台和 delivery mode。
+- API Key、本地文件路径和结果行不会写入审计 details。
+- `WarehouseClient` 不写门户行为事件。
+- 不要把 Key 写入代码、日志、异常信息或配置文件。
+- 测试环境 HTTP 只适合可信内网；生产跨不可信网络前应使用 HTTPS。
+- 个人 Key 不适合长期共享给多个系统；后续如需服务账号，应先走新的权限和账号方案。
+
+## 13. 常见问题
+
+### 查询结果为什么是数组，不是字典？
+
+这是紧凑传输格式。先取 `columns`，再用 `dict(zip(columns, row))` 转成字典。
+
+### bigint 为什么是字符串？
+
+JavaScript 和部分 JSON 处理器无法安全表示超过 2^53 的整数。字符串可以保留完整精度。
+
+### 流式查询能重试吗？
+
+已经输出数据的流不要自动重试。业务代码可以在确认没有消费数据后重新发起查询；如果已经消费了部分数据，应终止本轮处理并让上层决定是否重新开始。
+
+### 下载失败可以重试吗？
+
+可以重试 `download_file()`。不要自动重试 `create_download()`，否则响应丢失后可能重复创建导出文件。

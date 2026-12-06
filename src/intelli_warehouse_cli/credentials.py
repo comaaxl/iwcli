@@ -53,9 +53,7 @@ class CredentialStore:
         environ: Mapping[str, str] | None = None,
     ) -> None:
         self.profile = profile
-        self.credential_path = credential_path or (
-            Path(user_config_dir("intelli-warehouse-cli")) / "credentials.json"
-        )
+        self.credential_path = credential_path or (Path(user_config_dir("intelli-warehouse-cli")) / "credentials.json")
         self._keychain = keychain or _KeyringKeychain()
         self._environ = environ if environ is not None else os.environ
 
@@ -111,11 +109,7 @@ class CredentialStore:
             return {}
         if not isinstance(raw, dict):
             return {}
-        return {
-            str(profile): value
-            for profile, value in raw.items()
-            if isinstance(value, str) and value
-        }
+        return {str(profile): value for profile, value in raw.items() if isinstance(value, str) and value}
 
     def _write_file(self, entries: Mapping[str, str]) -> None:
         self.credential_path.parent.mkdir(parents=True, exist_ok=True)

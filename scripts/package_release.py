@@ -9,9 +9,10 @@ from pathlib import Path
 from intelli_warehouse_cli.release import build_release_archive
 
 ROOT = Path(__file__).resolve().parents[1]
+DOCS_ROOT = ROOT / "docs" if (ROOT / "docs").is_dir() else ROOT.parent / "docs"
 DEFAULT_MANUALS = (
-    ROOT.parent / "docs" / "iwcli操作手册.md",
-    ROOT.parent / "docs" / "WarehouseClient开发手册.md",
+    DOCS_ROOT / "iwcli操作手册.md",
+    DOCS_ROOT / "WarehouseClient开发手册.md",
 )
 
 

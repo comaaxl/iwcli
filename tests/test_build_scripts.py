@@ -23,10 +23,13 @@ def test_build_script_lists_supported_platform_targets() -> None:
         "linux-x64",
         "linux-arm64",
     ]
-    assert all((ROOT / "scripts" / wrapper).is_file() for wrapper in (
-        "build-macos-arm64.sh",
-        "build-macos-x64.sh",
-        "build-windows-x64.ps1",
-        "build-linux-x64.sh",
-        "build-linux-arm64.sh",
-    ))
+    assert all(
+        (ROOT / "scripts" / wrapper).is_file()
+        for wrapper in (
+            "build-macos-arm64.sh",
+            "build-macos-x64.sh",
+            "build-windows-x64.ps1",
+            "build-linux-x64.sh",
+            "build-linux-arm64.sh",
+        )
+    )

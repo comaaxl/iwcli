@@ -36,7 +36,30 @@ export WAREHOUSE_BASE_URL="https://你的生产地址"
 
 ## 2. 安装和验证
 
-### 方式一：安装 wheel
+### 方式一：一条命令安装（推荐）
+
+普通用户直接执行：
+
+```bash
+uv tool install "git+https://github.com/comaaxl/iwcli.git"
+iwcli --version
+```
+
+`uv` 会自动下载源码、创建独立工具环境并安装 `iwcli`。以后需要覆盖安装最新版本时执行：
+
+```bash
+uv tool install --force "git+https://github.com/comaaxl/iwcli.git"
+```
+
+如果本机还没有 `uv`，先运行：
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+安装完成后新开一个终端，或按安装提示把 `uv` 的 bin 目录加入 `PATH`。
+
+### 方式二：安装 wheel
 
 从发布包中找到 wheel 文件，例如：
 
@@ -56,7 +79,7 @@ uv tool install /path/to/intelli_warehouse_cli-0.1.0-py3-none-any.whl
 iwcli --version
 ```
 
-### 方式二：安装平台包
+### 方式三：安装平台包
 
 下载对应平台的压缩包后，按包内说明执行：
 
@@ -70,12 +93,13 @@ Windows 使用：
 .\install.ps1
 ```
 
-### 方式三：源码运行
+### 方式四：源码运行
 
-在仓库目录执行：
+克隆公开仓库后，在仓库根目录执行：
 
 ```bash
-cd cli
+git clone https://github.com/comaaxl/iwcli.git
+cd iwcli
 uv run iwcli --version
 ```
 

@@ -6,6 +6,20 @@
 
 ## 1. 安装
 
+### 从公开仓库安装
+
+在 Python 项目根目录执行：
+
+```bash
+uv add "intelli-warehouse-cli @ git+https://github.com/comaaxl/iwcli.git"
+```
+
+或使用 pip：
+
+```bash
+python -m pip install "intelli-warehouse-cli @ git+https://github.com/comaaxl/iwcli.git"
+```
+
 ### 安装 wheel
 
 ```bash
@@ -21,7 +35,8 @@ python -m pip install /path/to/intelli_warehouse_cli-0.1.0-py3-none-any.whl
 ### 仓库内开发运行
 
 ```bash
-cd cli
+git clone https://github.com/comaaxl/iwcli.git
+cd iwcli
 uv run python your_script.py
 ```
 

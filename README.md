@@ -7,10 +7,23 @@
 - 小白上手和全部命令示例：`docs/iwcli操作手册.md`
 - Python 客户端开发指南：`docs/WarehouseClient开发手册.md`
 
+## 推荐安装
+
+```bash
+uv tool install "git+https://github.com/comaaxl/iwcli.git"
+iwcli --version
+```
+
+本机还没有安装 `uv` 时，先执行：
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
 ## 源码安装
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/comaaxl/iwcli.git
 cd iwcli
 make install
 ```

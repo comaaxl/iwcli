@@ -2,7 +2,7 @@
   "schema_version": 1,
   "project": "intelli-warehouse-cli",
   "version": "0.1.0",
-  "source_repository": "GitHub private main repository",
+  "source_repository": "https://github.com/comaaxl/iwcli",
   "artifacts": [
     {
       "target": "macos-arm64",

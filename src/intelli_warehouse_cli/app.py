@@ -304,6 +304,8 @@ def create_app(
 
         effective_format = selected_format or "ndjson"
         rendered = _render_query_result(effective_format, result)
+        if output_path is not None and effective_format == "csv":
+            rendered = "\ufeff" + rendered
         if output_path is None:
             typer.echo(rendered, nl=not rendered.endswith("\n"))
         else:

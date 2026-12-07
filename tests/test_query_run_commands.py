@@ -288,7 +288,8 @@ def test_query_run_force_overwrites_output_atomically(tmp_path: Path) -> None:
     )
 
     assert result.exit_code == 0
-    assert output.read_text(encoding="utf-8") == "employee_no\nE001\n"
+    assert output.read_bytes().startswith(b"\xef\xbb\xbf")
+    assert output.read_text(encoding="utf-8") == "\ufeffemployee_no\nE001\n"
 
 
 def test_query_run_retries_only_when_explicitly_requested() -> None:

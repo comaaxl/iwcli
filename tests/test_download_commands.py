@@ -112,6 +112,55 @@ def test_download_creates_export_then_writes_atomic_file(tmp_path: Path) -> None
     assert output.read_bytes() == b"employee_no\nE001\n"
 
 
+def test_download_supports_ndjson_format(tmp_path: Path) -> None:
+    output = tmp_path / "result.ndjson"
+    client = Client()
+
+    result = CliRunner().invoke(
+        _app(client),
+        [
+            "download",
+            "--sql",
+            "SELECT employee_no FROM hr.employees",
+            "--format",
+            "ndjson",
+            "--output",
+            str(output),
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert client.created == [
+        {
+            "sql": "SELECT employee_no FROM hr.employees",
+            "file_format": "ndjson",
+            "vars": None,
+        }
+    ]
+
+
+def test_download_rejects_unsupported_format(tmp_path: Path) -> None:
+    output = tmp_path / "result.json"
+    client = Client()
+
+    result = CliRunner().invoke(
+        _app(client),
+        [
+            "download",
+            "--sql",
+            "SELECT employee_no FROM hr.employees",
+            "--format",
+            "json",
+            "--output",
+            str(output),
+        ],
+    )
+
+    assert result.exit_code == 2
+    assert "Unsupported format" in result.output
+    assert client.created == []
+
+
 def test_download_refuses_existing_output_without_force(tmp_path: Path) -> None:
     output = tmp_path / "result.csv"
     output.write_text("old", encoding="utf-8")

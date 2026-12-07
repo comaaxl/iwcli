@@ -387,6 +387,8 @@ def create_app(
             var_values = load_vars(variables or [], vars_file=vars_file)
         except VarsError as exc:
             raise typer.BadParameter(str(exc)) from exc
+        if file_format not in {"csv", "text", "ndjson"}:
+            raise typer.BadParameter("Unsupported format. Choose csv, text, or ndjson")
         if output_path.exists() and not force:
             _report_file_error(FileExistsError(f"Output file already exists: {output_path}"))
 

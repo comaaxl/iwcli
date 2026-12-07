@@ -6,6 +6,8 @@ from intelli_warehouse_cli.output import (
     render_columns_table,
     render_compact_json,
     render_csv,
+    render_ndjson_record,
+    render_result_ndjson,
     render_table,
     render_tables_table,
 )
@@ -174,3 +176,32 @@ def test_columns_table_renders_full_metadata_without_ellipsis() -> None:
     assert "…" not in rendered
     assert "+" in rendered
     assert "|" in rendered
+
+
+def test_render_ndjson_record_escapes_unicode_line_separators() -> None:
+    value = "line\u0085line\u2028line\u2029line"
+
+    text = render_ndjson_record([value])
+
+    assert "\u0085" not in text
+    assert "\u2028" not in text
+    assert "\u2029" not in text
+    assert json.loads(text) == [value]
+
+
+def test_render_result_ndjson_escapes_unicode_line_separators_in_rows() -> None:
+    result = {
+        "columns": ["value"],
+        "column_types": ["text"],
+        "rows": [["line\u0085line\u2028line\u2029line"]],
+        "row_count": 1,
+        "max_rows": 100,
+        "truncated": False,
+    }
+
+    text = render_result_ndjson(result)
+
+    assert "\u0085" not in text
+    assert "\u2028" not in text
+    assert "\u2029" not in text
+    assert [json.loads(line) for line in text.split("\n") if line][1] == ["line\u0085line\u2028line\u2029line"]

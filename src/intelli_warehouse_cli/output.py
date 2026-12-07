@@ -22,7 +22,14 @@ def render_json_array(items: list[Any]) -> str:
 
 
 def render_ndjson_record(record: Any) -> str:
-    return json.dumps(record, ensure_ascii=False, separators=(",", ":"))
+    text = json.dumps(record, ensure_ascii=False, separators=(",", ":"))
+    for separator, escaped in (
+        ("\u0085", "\\u0085"),
+        ("\u2028", "\\u2028"),
+        ("\u2029", "\\u2029"),
+    ):
+        text = text.replace(separator, escaped)
+    return text
 
 
 def render_result_ndjson(result: dict[str, Any]) -> str:

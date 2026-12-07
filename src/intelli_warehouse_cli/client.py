@@ -22,6 +22,23 @@ def detect_client_platform() -> str:
     return f"{system}-{arch}"
 
 
+def _iter_ndjson_lines(response: httpx.Response) -> Iterator[str]:
+    """按 NDJSON 的 LF 分隔逐行读取，避免 splitlines 误拆 Unicode 行分隔符。"""
+    buffer = ""
+    for text in response.iter_text():
+        buffer += text
+        while "\n" in buffer:
+            line, buffer = buffer.split("\n", 1)
+            if line.endswith("\r"):
+                line = line[:-1]
+            yield line
+    if buffer:
+        if buffer.endswith("\r"):
+            buffer = buffer[:-1]
+        if buffer:
+            yield buffer
+
+
 class WarehouseClient:
     def __init__(
         self,
@@ -102,7 +119,7 @@ class WarehouseClient:
             saw_meta = False
             column_count: int | None = None
             terminal: str | None = None
-            for line in response.iter_lines():
+            for line in _iter_ndjson_lines(response):
                 if not line:
                     continue
                 try:

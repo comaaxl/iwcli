@@ -73,13 +73,13 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 从发布包中找到 wheel 文件，例如：
 
 ```text
-intelli_warehouse_cli-0.2.6-py3-none-any.whl
+intelli_warehouse_cli-0.2.7-py3-none-any.whl
 ```
 
 安装：
 
 ```bash
-uv tool install /path/to/intelli_warehouse_cli-0.2.6-py3-none-any.whl
+uv tool install /path/to/intelli_warehouse_cli-0.2.7-py3-none-any.whl
 ```
 
 验证：
@@ -354,6 +354,8 @@ iwcli query run \
   --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 1000" \
   --output bsc.csv
 ```
+
+`--format csv` 配合 `--output` 写入文件时，会在文件开头加上 UTF-8 BOM，方便 Excel 直接打开时正确识别中文。直接输出到终端或管道时不会加 BOM，避免影响后续文本处理。
 
 保存 JSON：
 

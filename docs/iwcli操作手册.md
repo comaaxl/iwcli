@@ -500,7 +500,7 @@ NDJSON 记录顺序：
 
 `download` 会自动完成两步：
 
-1. 服务端用 COPY 流式生成文件；
+1. 服务端按格式流式生成文件；
 2. CLI 用下载 token 把文件保存到本地。
 
 导出 CSV：
@@ -520,6 +520,16 @@ iwcli download \
   --format text \
   --sql "SELECT * FROM dwt.tt_sales_order_contract_d LIMIT 1000" \
   --output contracts.txt
+```
+
+导出 NDJSON：
+
+```bash
+iwcli download \
+  --profile test \
+  --format ndjson \
+  --sql "SELECT * FROM dwt.tt_sales_order_contract_d LIMIT 1000" \
+  --output contracts.ndjson
 ```
 
 从 SQL 文件导出：
@@ -659,7 +669,7 @@ iwcli download --profile test --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIM
 
 | 命令 | 作用 | 常用选项 |
 |---|---|---|
-| `iwcli download` | 服务端生成文件并下载 | `--output`（必填）、`--sql`、`--file`、`--stdin`、`--format csv\|text`、`--var`、`--vars-file`、`--retry`、`--force`、`--profile` |
+| `iwcli download` | 服务端生成文件并下载 | `--output`（必填）、`--sql`、`--file`、`--stdin`、`--format csv\|text\|ndjson`、`--var`、`--vars-file`、`--retry`、`--force`、`--profile` |
 
 ### Profile 与更新
 
@@ -677,4 +687,4 @@ iwcli download --profile test --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIM
 | `iwcli columns` | `json` | `json`、`table` |
 | `iwcli query run` | `ndjson` | `json`、`ndjson`、`csv`、`table` |
 | `iwcli query stream` | `ndjson`（固定） | 无 |
-| `iwcli download` | `csv` | `csv`、`text` |
+| `iwcli download` | `csv` | `csv`、`text`、`ndjson` |

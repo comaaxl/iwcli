@@ -43,6 +43,20 @@ iwcli profile list
 export WAREHOUSE_BASE_URL="https://你的生产地址"
 ```
 
+### 超时配置
+
+普通查询和元数据请求默认读超时 300 秒，下载默认读超时 1200 秒。
+连接、写入和连接池超时分别固定为 10、60、10 秒。
+
+```bash
+export WAREHOUSE_CLI_TIMEOUT=300
+export WAREHOUSE_CLI_DOWNLOAD_TIMEOUT=1200
+```
+
+`WAREHOUSE_CLI_TIMEOUT` 只影响普通 API 请求；`WAREHOUSE_CLI_DOWNLOAD_TIMEOUT`
+只影响 `iwcli download` 的文件下载请求。`query stream` 只要持续收到数据，
+总时长可以超过读超时。
+
 ## 2. 安装和验证
 
 ### 方式一：一条命令安装（推荐）

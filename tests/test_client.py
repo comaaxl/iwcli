@@ -7,7 +7,12 @@ from pathlib import Path
 import httpx
 import pytest
 
-from intelli_warehouse_cli.client import WarehouseClient, detect_client_platform
+from intelli_warehouse_cli.client import (
+    WarehouseClient,
+    default_download_timeout,
+    default_request_timeout,
+    detect_client_platform,
+)
 from intelli_warehouse_cli.errors import ApiError, StreamProtocolError
 from intelli_warehouse_cli.version import __version__
 
@@ -36,6 +41,36 @@ def test_client_fetches_tables_with_bearer_and_client_headers() -> None:
     tables = _client(handler).tables()
 
     assert tables == [{"schema": "dwa", "table_name": "orders"}]
+
+
+def test_default_request_timeout_uses_expected_components(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("WAREHOUSE_CLI_TIMEOUT", raising=False)
+
+    timeout = default_request_timeout()
+
+    assert timeout.connect == 10.0
+    assert timeout.read == 300.0
+    assert timeout.write == 60.0
+    assert timeout.pool == 10.0
+
+
+def test_default_download_timeout_uses_expected_components(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("WAREHOUSE_CLI_DOWNLOAD_TIMEOUT", raising=False)
+
+    timeout = default_download_timeout()
+
+    assert timeout.connect == 10.0
+    assert timeout.read == 1200.0
+    assert timeout.write == 60.0
+    assert timeout.pool == 10.0
+
+
+def test_timeout_read_values_can_be_overridden_by_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("WAREHOUSE_CLI_TIMEOUT", "600")
+    monkeypatch.setenv("WAREHOUSE_CLI_DOWNLOAD_TIMEOUT", "900")
+
+    assert default_request_timeout().read == 600.0
+    assert default_download_timeout().read == 900.0
 
 
 def test_client_fetches_columns_for_qualified_table() -> None:

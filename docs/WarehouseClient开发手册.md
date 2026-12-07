@@ -82,7 +82,8 @@ WarehouseClient(
     client_name="my-app",
     client_version="1.0.0",
     client_platform="my-platform",
-    timeout=120.0,
+    timeout=None,
+    download_timeout=None,
 )
 ```
 
@@ -93,7 +94,22 @@ WarehouseClient(
 | `client_name` | 审计中的应用名，建议每个应用固定一个 |
 | `client_version` | 调用方版本，便于审计追踪 |
 | `client_platform` | 调用方平台，默认自动识别 |
-| `timeout` | HTTP 超时时间，单位秒 |
+| `timeout` | 普通 API 请求超时；传 `None` 时使用环境变量/默认值 |
+| `download_timeout` | 下载请求超时；传 `None` 时使用环境变量/默认值 |
+
+默认读超时：
+
+```text
+普通 API 请求: 300 秒
+下载请求:      1200 秒
+```
+
+可通过环境变量覆盖：
+
+```bash
+export WAREHOUSE_CLI_TIMEOUT=300
+export WAREHOUSE_CLI_DOWNLOAD_TIMEOUT=1200
+```
 
 `client_name`、`client_version` 和 `client_platform` 会进入服务端审计 details，方便区分不同调用方。
 

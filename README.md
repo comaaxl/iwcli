@@ -41,6 +41,20 @@ iwcli profile list
 
 也可以临时用 `WAREHOUSE_BASE_URL` 覆盖当前 profile，优先级高于配置文件。
 
+## 超时配置
+
+普通查询和元数据请求默认读超时 300 秒，下载默认读超时 1200 秒。
+连接、写入和连接池超时分别固定为 10、60、10 秒。
+
+```bash
+export WAREHOUSE_CLI_TIMEOUT=300
+export WAREHOUSE_CLI_DOWNLOAD_TIMEOUT=1200
+```
+
+`WAREHOUSE_CLI_TIMEOUT` 只影响普通 API 请求；`WAREHOUSE_CLI_DOWNLOAD_TIMEOUT`
+只影响 `iwcli download` 的文件下载请求。流式查询总时长不受读超时限制，
+只要每次读取都持续拿到数据。
+
 ## 基础用法
 
 ```bash

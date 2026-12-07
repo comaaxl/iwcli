@@ -36,10 +36,10 @@ def test_csv_uses_columns_once_and_formats_nulls_as_empty() -> None:
         "truncated": False,
     }
 
-    assert render_csv(result) == 'employee_no,note\nE001,\n"E,002",quoted\n'
+    assert render_csv(result) == '"employee_no","note"\n"E001",""\n"E,002","quoted"\n'
 
 
-def test_csv_excel_safe_wraps_wide_numeric_values_as_text() -> None:
+def test_csv_quotes_numeric_looking_text_values_as_text() -> None:
     result = {
         "columns": ["cust_id", "amount"],
         "column_types": ["numeric", "numeric"],
@@ -49,7 +49,7 @@ def test_csv_excel_safe_wraps_wide_numeric_values_as_text() -> None:
         "truncated": False,
     }
 
-    assert render_csv(result, excel_safe=True) == 'cust_id,amount\n"=""272022120012520""","=""120.50"""\n'
+    assert render_csv(result) == '"cust_id","amount"\n"272022120012520","120.50"\n'
 
 
 def test_table_renders_headers_and_row_values() -> None:

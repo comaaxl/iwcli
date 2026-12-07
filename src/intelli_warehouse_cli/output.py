@@ -8,6 +8,7 @@ import json
 import shutil
 from typing import Any
 
+from rich import box
 from rich.console import Console
 from rich.table import Table
 
@@ -64,20 +65,25 @@ def render_tables_table(tables: list[dict[str, Any]], *, width: int | None = Non
     if not tables:
         return "(no tables)"
 
-    table = Table(show_header=True, header_style="bold")
+    table = Table(show_header=True, header_style="bold", box=box.ASCII, show_lines=True)
+    table.add_column("Schema", overflow="fold")
     table.add_column("Table", overflow="fold")
     table.add_column("Name", overflow="fold")
     table.add_column("Domain", overflow="fold")
     table.add_column("Description", overflow="fold")
+    table.add_column("Notes", overflow="fold")
+    table.add_column("Example SQL", overflow="fold")
     for item in tables:
         schema = str(item.get("schema") or "")
         table_name = str(item.get("table_name") or "")
-        qualified_name = f"{schema}.{table_name}" if schema else table_name
         table.add_row(
-            qualified_name,
+            schema,
+            table_name,
             str(item.get("name_zh") or ""),
             str(item.get("domain") or ""),
             str(item.get("description") or ""),
+            str(item.get("notes") or ""),
+            str(item.get("example_sql") or ""),
         )
 
     output = io.StringIO()

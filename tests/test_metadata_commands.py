@@ -97,7 +97,8 @@ def test_tables_command_renders_human_friendly_table() -> None:
     result = CliRunner().invoke(_app(client), ["tables", "--format", "table"])
 
     assert result.exit_code == 0
-    assert "dwa.orders" in result.output
+    assert "dwa" in result.output
+    assert "orders" in result.output
     assert "Table" in result.output
 
 

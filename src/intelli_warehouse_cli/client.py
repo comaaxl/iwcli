@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import platform
 from collections.abc import Iterator, Mapping
 from pathlib import Path
@@ -13,6 +14,44 @@ import httpx
 
 from intelli_warehouse_cli.errors import StreamProtocolError, raise_for_status
 from intelli_warehouse_cli.version import __version__
+
+DEFAULT_CONNECT_TIMEOUT_SECONDS = 10.0
+DEFAULT_QUERY_READ_TIMEOUT_SECONDS = 300.0
+DEFAULT_DOWNLOAD_READ_TIMEOUT_SECONDS = 1200.0
+DEFAULT_WRITE_TIMEOUT_SECONDS = 60.0
+DEFAULT_POOL_TIMEOUT_SECONDS = 10.0
+
+
+def _positive_timeout_from_env(name: str, default: float) -> float:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+def default_request_timeout() -> httpx.Timeout:
+    return httpx.Timeout(
+        connect=DEFAULT_CONNECT_TIMEOUT_SECONDS,
+        read=_positive_timeout_from_env("WAREHOUSE_CLI_TIMEOUT", DEFAULT_QUERY_READ_TIMEOUT_SECONDS),
+        write=DEFAULT_WRITE_TIMEOUT_SECONDS,
+        pool=DEFAULT_POOL_TIMEOUT_SECONDS,
+    )
+
+
+def default_download_timeout() -> httpx.Timeout:
+    return httpx.Timeout(
+        connect=DEFAULT_CONNECT_TIMEOUT_SECONDS,
+        read=_positive_timeout_from_env(
+            "WAREHOUSE_CLI_DOWNLOAD_TIMEOUT",
+            DEFAULT_DOWNLOAD_READ_TIMEOUT_SECONDS,
+        ),
+        write=DEFAULT_WRITE_TIMEOUT_SECONDS,
+        pool=DEFAULT_POOL_TIMEOUT_SECONDS,
+    )
 
 
 def detect_client_platform() -> str:
@@ -48,10 +87,13 @@ class WarehouseClient:
         client_name: str = "iwcli",
         client_version: str = __version__,
         client_platform: str = detect_client_platform(),
-        timeout: float = 120.0,
+        timeout: float | httpx.Timeout | None = None,
+        download_timeout: float | httpx.Timeout | None = None,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
+        request_timeout = default_request_timeout() if timeout is None else timeout
+        download_request_timeout = default_download_timeout() if download_timeout is None else download_timeout
         client_headers = {
             "X-Warehouse-Client-Name": client_name,
             "X-Warehouse-Client-Version": client_version,
@@ -63,13 +105,13 @@ class WarehouseClient:
                 "Authorization": f"Bearer {api_key}",
                 **client_headers,
             },
-            timeout=timeout,
+            timeout=request_timeout,
             transport=transport,
         )
         self._download_http = httpx.Client(
             base_url=self.base_url,
             headers=client_headers,
-            timeout=timeout,
+            timeout=download_request_timeout,
             transport=transport,
         )
 

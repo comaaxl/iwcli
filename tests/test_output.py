@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 
 from intelli_warehouse_cli.output import (
+    render_columns_table,
     render_compact_json,
     render_csv,
     render_table,
@@ -108,4 +109,28 @@ def test_tables_table_uses_qualified_name_and_readable_columns() -> None:
     assert "订单表" in rendered
     assert "销售" in rendered
     assert description in rendered
+    assert "…" not in rendered
+
+
+def test_columns_table_renders_full_metadata_without_ellipsis() -> None:
+    comment = "按天分区记录各平台/部门/干部的考核指标达成情况。"
+    rendered = render_columns_table(
+        [
+            {
+                "ordinal_position": 1,
+                "column_name": "day_id",
+                "data_type": "integer",
+                "is_nullable": "NO",
+                "is_partition_column": True,
+                "col_comment": comment,
+            }
+        ],
+        width=200,
+    )
+
+    assert "day_id" in rendered
+    assert "integer" in rendered
+    assert "NO" in rendered
+    assert "是" in rendered
+    assert comment in rendered
     assert "…" not in rendered

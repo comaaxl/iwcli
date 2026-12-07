@@ -86,6 +86,33 @@ def render_tables_table(tables: list[dict[str, Any]], *, width: int | None = Non
     return output.getvalue()
 
 
+def render_columns_table(columns: list[dict[str, Any]], *, width: int | None = None) -> str:
+    if not columns:
+        return "(no columns)"
+
+    table = Table(show_header=True, header_style="bold")
+    table.add_column("#", overflow="fold", justify="right")
+    table.add_column("Column", overflow="fold")
+    table.add_column("Type", overflow="fold")
+    table.add_column("Nullable", overflow="fold")
+    table.add_column("Partition", overflow="fold")
+    table.add_column("Comment", overflow="fold")
+    for item in columns:
+        table.add_row(
+            str(item.get("ordinal_position") or ""),
+            str(item.get("column_name") or ""),
+            str(item.get("data_type") or ""),
+            str(item.get("is_nullable") or ""),
+            "是" if item.get("is_partition_column") else "",
+            str(item.get("col_comment") or ""),
+        )
+
+    output = io.StringIO()
+    console_width = width if width is not None else _terminal_width()
+    Console(file=output, force_terminal=False, color_system=None, width=console_width).print(table)
+    return output.getvalue()
+
+
 def _terminal_width() -> int:
     try:
         columns = shutil.get_terminal_size(fallback=(120, 24)).columns

@@ -25,14 +25,14 @@ API Key 是个人凭据，不要发到群里、写进代码或提交到 Git。
 | Profile | 默认地址 | 适用 |
 |---|---|---|
 | `dev` | `http://127.0.0.1:8000` | 本机开发服务 |
-| `test` | `http://10.211.55.5:8000` | 测试环境 |
+| `test` | 未设置 | 测试环境 |
 | `prod` | 未设置 | 生产环境 |
 
 三个 profile 的地址都可以改成你们自己的环境：
 
 ```bash
 iwcli profile set dev http://127.0.0.1:8000
-iwcli profile set test http://10.211.55.5:8000
+iwcli profile set test https://你的测试环境地址
 iwcli profile set prod https://你的生产地址
 iwcli profile list
 ```
@@ -73,13 +73,13 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 从发布包中找到 wheel 文件，例如：
 
 ```text
-intelli_warehouse_cli-0.2.0-py3-none-any.whl
+intelli_warehouse_cli-0.2.1-py3-none-any.whl
 ```
 
 安装：
 
 ```bash
-uv tool install /path/to/intelli_warehouse_cli-0.2.0-py3-none-any.whl
+uv tool install /path/to/intelli_warehouse_cli-0.2.1-py3-none-any.whl
 ```
 
 验证：

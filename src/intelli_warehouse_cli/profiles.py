@@ -13,7 +13,7 @@ from platformdirs import user_config_dir
 ProfileName = Literal["dev", "test", "prod"]
 _DEFAULT_BASE_URLS: dict[ProfileName, str | None] = {
     "dev": "http://127.0.0.1:8000",
-    "test": "http://10.211.55.5:8000",
+    "test": None,
     "prod": None,
 }
 PROFILE_NAMES: tuple[str, ...] = ("dev", "test", "prod")
@@ -114,6 +114,9 @@ def resolve_profile(
     if not base_url:
         base_url = _DEFAULT_BASE_URLS[selected]
     if not base_url:
-        raise ProfileError(f"WAREHOUSE_BASE_URL is required for profile: {selected}")
+        raise ProfileError(
+            f"WAREHOUSE_BASE_URL is required for profile {selected}; "
+            f"set it with `iwcli profile set {selected} https://你的服务地址`"
+        )
 
     return Profile(name=selected, base_url=base_url.rstrip("/"))

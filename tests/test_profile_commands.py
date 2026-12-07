@@ -21,4 +21,4 @@ def test_profile_set_and_list_persist_to_config_file(tmp_path, monkeypatch) -> N
     assert "https://warehouse.example.com" in set_result.output
     assert list_result.exit_code == 0
     assert "prod\thttps://warehouse.example.com" in list_result.output
-    assert "test\thttp://10.211.55.5:8000" in list_result.output
+    assert "test\t(unset)" in list_result.output

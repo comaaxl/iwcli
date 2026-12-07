@@ -21,11 +21,13 @@ from intelli_warehouse_cli.files import atomic_download, atomic_output
 from intelli_warehouse_cli.output import (
     render_compact_json,
     render_csv,
+    render_json_array,
     render_ndjson_record,
     render_result_ndjson,
     render_table,
+    render_tables_table,
 )
-from intelli_warehouse_cli.profiles import ProfileError, resolve_profile
+from intelli_warehouse_cli.profiles import PROFILE_NAMES, ProfileError, ProfilesConfig, resolve_profile
 from intelli_warehouse_cli.retry import run_with_retries
 from intelli_warehouse_cli.update import fetch_update_info, is_newer_version
 from intelli_warehouse_cli.vars import VarsError, load_vars
@@ -95,9 +97,11 @@ def create_app(
     auth_app = typer.Typer(no_args_is_help=True)
     query_app = typer.Typer(no_args_is_help=True)
     update_app = typer.Typer(no_args_is_help=True)
+    profile_app = typer.Typer(no_args_is_help=True)
     app.add_typer(auth_app, name="auth")
     app.add_typer(query_app, name="query")
     app.add_typer(update_app, name="update")
+    app.add_typer(profile_app, name="profile")
 
     @app.callback(invoke_without_command=True)
     def main_callback(
@@ -109,6 +113,29 @@ def create_app(
         if version:
             typer.echo(__version__)
             raise typer.Exit()
+
+    @profile_app.command("list")
+    def profile_list() -> None:
+        config = ProfilesConfig()
+        for name in PROFILE_NAMES:
+            try:
+                resolved = resolve_profile(name, environ=os.environ, config_path=config.path)
+                typer.echo(f"{name}\t{resolved.base_url}")
+            except ProfileError:
+                typer.echo(f"{name}\t(unset)")
+
+    @profile_app.command("set")
+    def profile_set(
+        name: Annotated[str, typer.Argument()],
+        base_url: Annotated[str, typer.Argument()],
+    ) -> None:
+        config = ProfilesConfig()
+        try:
+            config.set_base_url(name, base_url)
+            resolved = resolve_profile(name, environ=os.environ, config_path=config.path)
+        except ProfileError as exc:
+            _report_expected_error(exc)
+        typer.echo(f"Set profile {name} base URL to {resolved.base_url}")
 
     def _authenticated_client(profile: str) -> ClientLike:
         credential = store_factory(profile).resolve()
@@ -161,11 +188,14 @@ def create_app(
         profile: Annotated[str, typer.Option("--profile")] = "dev",
     ) -> None:
         store_factory(profile).delete()
-        typer.echo(f"Removed credentials for profile {profile}")
+        typer.echo(f"Removed credentials for profile {profile}; other profiles are unchanged")
 
     @app.command("tables")
     def tables_command(
         profile: Annotated[str, typer.Option("--profile")] = "dev",
+        output_format: Annotated[str | None, typer.Option("--format")] = None,
+        output_path: Annotated[Path | None, typer.Option("--output")] = None,
+        force: Annotated[bool, typer.Option("--force")] = False,
     ) -> None:
         client = _authenticated_client(profile)
         try:
@@ -177,7 +207,19 @@ def create_app(
                 _report_expected_error(exc)
         finally:
             client.close()
-        typer.echo(json.dumps(tables, ensure_ascii=False, separators=(",", ":")))
+        selected_format = _validate_tables_output_format(output_format)
+        effective_format = selected_format or ("table" if is_tty() else "json")
+        rendered = _render_tables_result(effective_format, tables)
+        if output_path is None:
+            typer.echo(rendered, nl=not rendered.endswith("\n"))
+        else:
+            try:
+                with atomic_output(output_path, force=force) as output:
+                    output.write(rendered)
+                    if not rendered.endswith("\n"):
+                        output.write("\n")
+            except (FileExistsError, OSError) as exc:
+                _report_file_error(exc)
 
     @app.command("columns")
     def columns_command(
@@ -483,6 +525,20 @@ def _render_query_result(output_format: str, result: dict[str, object]) -> str:
     if output_format == "ndjson":
         return render_result_ndjson(result)
     raise typer.BadParameter("Unsupported format. Choose json, ndjson, csv, or table")
+
+
+def _render_tables_result(output_format: str, tables: list[dict[str, Any]]) -> str:
+    if output_format == "json":
+        return render_json_array(tables)
+    if output_format == "table":
+        return render_tables_table(tables)
+    raise typer.BadParameter("Unsupported format. Choose json or table")
+
+
+def _validate_tables_output_format(output_format: str | None) -> str | None:
+    if output_format is not None and output_format not in {"json", "table"}:
+        raise typer.BadParameter("Unsupported format. Choose json or table")
+    return output_format
 
 
 def _validate_output_format(output_format: str | None) -> str | None:

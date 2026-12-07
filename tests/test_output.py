@@ -2,7 +2,12 @@ from __future__ import annotations
 
 import json
 
-from intelli_warehouse_cli.output import render_compact_json, render_csv, render_table
+from intelli_warehouse_cli.output import (
+    render_compact_json,
+    render_csv,
+    render_table,
+    render_tables_table,
+)
 
 
 def test_compact_json_preserves_query_result_contract() -> None:
@@ -48,3 +53,56 @@ def test_table_renders_headers_and_row_values() -> None:
     assert "employee_no" in rendered
     assert "active" in rendered
     assert "E001" in rendered
+
+
+def test_table_transposes_wide_results_for_readability() -> None:
+    result = {
+        "columns": [f"column_{index}" for index in range(12)],
+        "column_types": ["text"] * 12,
+        "rows": [["value"] * 12],
+        "row_count": 1,
+        "max_rows": 100,
+        "truncated": False,
+    }
+
+    rendered = render_table(result)
+
+    assert "Record 1" in rendered
+    assert "column_0" in rendered
+    assert "column_11" in rendered
+    assert "value" in rendered
+
+
+def test_table_formats_json_cells_as_readable_json() -> None:
+    result = {
+        "columns": ["id", "payload"],
+        "column_types": ["bigint", "jsonb"],
+        "rows": [["1", {"name": "测试", "active": True}]],
+        "row_count": 1,
+        "max_rows": 100,
+        "truncated": False,
+    }
+
+    rendered = render_table(result)
+
+    assert '"name":"测试"' in rendered
+    assert "true" in rendered
+
+
+def test_tables_table_uses_qualified_name_and_readable_columns() -> None:
+    rendered = render_tables_table(
+        [
+            {
+                "schema": "dwa",
+                "table_name": "orders",
+                "name_zh": "订单表",
+                "domain": "销售",
+                "description": "订单明细",
+            }
+        ]
+    )
+
+    assert "dwa.orders" in rendered
+    assert "订单表" in rendered
+    assert "销售" in rendered
+    assert "订单明细" in rendered

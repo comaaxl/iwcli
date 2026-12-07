@@ -91,6 +91,26 @@ def test_tables_command_outputs_json() -> None:
     assert client.tables_calls == 1
 
 
+def test_tables_command_renders_human_friendly_table() -> None:
+    client = Client()
+
+    result = CliRunner().invoke(_app(client), ["tables", "--format", "table"])
+
+    assert result.exit_code == 0
+    assert "dwa.orders" in result.output
+    assert "Table" in result.output
+
+
+def test_tables_command_writes_json_to_file(tmp_path) -> None:
+    client = Client()
+    output = tmp_path / "tables.json"
+
+    result = CliRunner().invoke(_app(client), ["tables", "--format", "json", "--output", str(output)])
+
+    assert result.exit_code == 0
+    assert json.loads(output.read_text(encoding="utf-8")) == [{"schema": "dwa", "table_name": "orders"}]
+
+
 def test_columns_command_passes_qualified_table() -> None:
     client = Client()
 

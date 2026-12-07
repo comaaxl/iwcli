@@ -30,15 +30,24 @@ make install
 
 ## Profile
 
-- `dev`：`http://127.0.0.1:8000`
-- `test`：`http://10.211.55.5:8000`
-- `prod`：需设置 `WAREHOUSE_BASE_URL`
+三个 profile 都可通过本地配置文件覆盖默认地址：
+
+```bash
+iwcli profile set dev http://127.0.0.1:8000
+iwcli profile set test http://10.211.55.5:8000
+iwcli profile set prod https://warehouse.example.com
+iwcli profile list
+```
+
+也可以临时用 `WAREHOUSE_BASE_URL` 覆盖当前 profile，优先级高于配置文件。
 
 ## 基础用法
 
 ```bash
 iwcli auth login --profile test
 iwcli tables --profile test
+iwcli tables --profile test --format table
+iwcli tables --profile test --format json --output tables.json
 iwcli columns dwa.orders --profile test
 iwcli query run --sql "SELECT 1" --profile test
 cat query.sql | iwcli query run --stdin --profile test

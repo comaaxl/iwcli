@@ -261,6 +261,7 @@ def create_app(
         sql_file: Annotated[Path | None, typer.Option("--file")] = None,
         use_stdin: Annotated[bool, typer.Option("--stdin")] = False,
         output_format: Annotated[str | None, typer.Option("--format")] = None,
+        excel_safe: Annotated[bool, typer.Option("--excel")] = False,
         retries: Annotated[int, typer.Option("--retry")] = 0,
         variables: Annotated[list[str] | None, typer.Option("--var")] = None,
         vars_file: Annotated[Path | None, typer.Option("--vars-file")] = None,
@@ -276,6 +277,8 @@ def create_app(
             raise typer.BadParameter(str(exc)) from exc
 
         selected_format = _validate_output_format(output_format)
+        if excel_safe and selected_format != "csv":
+            raise typer.BadParameter("--excel only works with --format csv")
         client = _authenticated_client(profile)
         effective_query_id = query_id or new_query_id()
         try:
@@ -303,7 +306,7 @@ def create_app(
             client.close()
 
         effective_format = selected_format or "ndjson"
-        rendered = _render_query_result(effective_format, result)
+        rendered = _render_query_result(effective_format, result, excel_safe=excel_safe)
         if output_path is not None and effective_format == "csv":
             rendered = "\ufeff" + rendered
         if output_path is None:
@@ -534,11 +537,11 @@ def _read_sql(*, sql: str | None, sql_file: Path | None, use_stdin: bool) -> str
     return statement
 
 
-def _render_query_result(output_format: str, result: dict[str, object]) -> str:
+def _render_query_result(output_format: str, result: dict[str, object], *, excel_safe: bool = False) -> str:
     if output_format == "json":
         return render_compact_json(result)
     if output_format == "csv":
-        return render_csv(result)
+        return render_csv(result, excel_safe=excel_safe)
     if output_format == "table":
         return render_table(result)
     if output_format == "ndjson":

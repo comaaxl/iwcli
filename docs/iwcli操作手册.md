@@ -73,13 +73,13 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 从发布包中找到 wheel 文件，例如：
 
 ```text
-intelli_warehouse_cli-0.2.9-py3-none-any.whl
+intelli_warehouse_cli-0.2.10-py3-none-any.whl
 ```
 
 安装：
 
 ```bash
-uv tool install /path/to/intelli_warehouse_cli-0.2.9-py3-none-any.whl
+uv tool install /path/to/intelli_warehouse_cli-0.2.10-py3-none-any.whl
 ```
 
 验证：
@@ -297,7 +297,7 @@ iwcli query run --profile test --format csv --sql "SELECT 1 AS value"
 - 默认始终输出 `ndjson`，便于应用和脚本稳定解析；
 - 需要人类查看时才显式传 `--format table`；
 - `--format json` 输出单对象，适合一次拿完整结果；
-- `--format csv` 输出表格数据；文本字段会加引号，避免 Excel 把长 ID 显示成科学计数法；
+- `--format csv` 输出表格数据；长数字 ID 会写成 Excel 文本，避免显示成科学计数法；
 - 显式传 `--format` 时以传参为准。
 
 `table` 会自动适应终端宽度：列少时显示带分隔线的横向表格；列很多或单列内容很宽时，会改成按行转置的「字段 / 值」纵向展示。单元格内容会折叠换行，不再用省略号截断。
@@ -357,7 +357,7 @@ iwcli query run \
 
 `--format csv` 配合 `--output` 写入文件时，会在文件开头加上 UTF-8 BOM，方便 Excel 直接打开时正确识别中文。直接输出到终端或管道时不会加 BOM，避免影响后续文本处理。
 
-CSV 默认会把文本字段写成带引号的文本，像 `exp_serial_number`、`product_id` 这类长数字字符串就不会被 Excel 转成科学计数法。无需额外参数。
+CSV 默认会把超过 15 位的数字字符串写成 Excel 文本，像 `cust_id`、`product_id`、`mainid` 这类长 ID 就不会被 Excel 或 WPS 转成科学计数法。无需额外参数。
 
 保存 JSON：
 

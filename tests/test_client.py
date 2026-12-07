@@ -114,6 +114,29 @@ def test_client_parses_query_stream_ndjson_records() -> None:
     ]
 
 
+def test_client_parses_ndjson_with_unicode_line_separator_inside_value() -> None:
+    value = "line\u0085line\u2028line\u2029line"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"Content-Type": "application/x-ndjson"},
+            text=(
+                '{"type":"meta","columns":["value"],"column_types":["text"],"max_rows":100}\n'
+                f'["{value}"]\n'
+                '{"type":"end","row_count":1,"truncated":false}\n'
+            ),
+        )
+
+    records = list(_client(handler).query_stream("SELECT value FROM hr.employees"))
+
+    assert records == [
+        {"type": "meta", "columns": ["value"], "column_types": ["text"], "max_rows": 100},
+        [value],
+        {"type": "end", "row_count": 1, "truncated": False},
+    ]
+
+
 def test_client_rejects_stream_without_terminal_record() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(

@@ -54,6 +54,9 @@ def test_table_renders_headers_and_row_values() -> None:
     assert "employee_no" in rendered
     assert "active" in rendered
     assert "E001" in rendered
+    assert "…" not in rendered
+    assert "+" in rendered
+    assert "|" in rendered
 
 
 def test_table_transposes_wide_results_for_readability() -> None:
@@ -72,6 +75,9 @@ def test_table_transposes_wide_results_for_readability() -> None:
     assert "column_0" in rendered
     assert "column_11" in rendered
     assert "value" in rendered
+    assert "…" not in rendered
+    assert "+" in rendered
+    assert "|" in rendered
 
 
 def test_table_formats_json_cells_as_readable_json() -> None:
@@ -88,6 +94,7 @@ def test_table_formats_json_cells_as_readable_json() -> None:
 
     assert '"name":"测试"' in rendered
     assert "true" in rendered
+    assert "…" not in rendered
 
 
 def test_tables_table_uses_qualified_name_and_readable_columns() -> None:

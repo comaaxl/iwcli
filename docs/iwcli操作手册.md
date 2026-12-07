@@ -73,13 +73,13 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 从发布包中找到 wheel 文件，例如：
 
 ```text
-intelli_warehouse_cli-0.2.5-py3-none-any.whl
+intelli_warehouse_cli-0.2.6-py3-none-any.whl
 ```
 
 安装：
 
 ```bash
-uv tool install /path/to/intelli_warehouse_cli-0.2.5-py3-none-any.whl
+uv tool install /path/to/intelli_warehouse_cli-0.2.6-py3-none-any.whl
 ```
 
 验证：
@@ -294,11 +294,13 @@ iwcli query run --profile test --format csv --sql "SELECT 1 AS value"
 
 规则：
 
-- 终端交互时默认 `table`；
-- 重定向或管道时默认 `ndjson`；
+- 默认始终输出 `ndjson`，便于应用和脚本稳定解析；
+- 需要人类查看时才显式传 `--format table`；
+- `--format json` 输出单对象，适合一次拿完整结果；
+- `--format csv` 输出纯表格数据；
 - 显式传 `--format` 时以传参为准。
 
-`table` 会自动适应终端宽度：列少时显示常规横向表格；列很多或单列内容很宽时，会改成按行转置的「字段 / 值」纵向展示，避免把宽表压成一串竖线。
+`table` 会自动适应终端宽度：列少时显示带分隔线的横向表格；列很多或单列内容很宽时，会改成按行转置的「字段 / 值」纵向展示。单元格内容会折叠换行，不再用省略号截断。
 
 ### 查询真实表
 
@@ -590,8 +592,66 @@ iwcli auth status --profile test
 iwcli auth logout --profile test
 iwcli tables --profile test
 iwcli columns dwa.ta_bsc_total_detail_d --profile test
-iwcli query run --profile test --format table --sql "SELECT 1 AS value"
+iwcli query run --profile test --sql "SELECT 1 AS value"
 iwcli query run --profile test --file query.sql --var day_id=20261205
 iwcli query stream --profile test --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 10000"
 iwcli download --profile test --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 100" --output result.csv
 ```
+
+## 14. 附录：所有可用命令
+
+### 全局命令
+
+| 命令 | 作用 |
+|---|---|
+| `iwcli --version` | 查看 CLI 版本 |
+| `iwcli --install-completion` | 安装当前 shell 补全 |
+| `iwcli --show-completion` | 查看当前 shell 补全脚本 |
+| `iwcli completion [bash\|zsh\|fish\|powershell]` | 查看指定 shell 补全脚本 |
+| `iwcli version` | 查看 CLI 版本 |
+
+### 认证
+
+| 命令 | 作用 | 常用选项 |
+|---|---|---|
+| `iwcli auth login` | 登录并保存 API Key | `--profile`、`--stdin` |
+| `iwcli auth status` | 查看当前凭据来源 | `--profile` |
+| `iwcli auth logout` | 删除指定 profile 凭据 | `--profile` |
+
+### 元数据
+
+| 命令 | 作用 | 常用选项 |
+|---|---|---|
+| `iwcli tables` | 查看可用表 | `--profile`、`--format json\|table`、`--output`、`--force` |
+| `iwcli columns <table>` | 查看表字段 | 同上 |
+
+### 查询
+
+| 命令 | 作用 | 常用选项 |
+|---|---|---|
+| `iwcli query run` | 执行一次查询 | `--sql`、`--file`、`--stdin`、`--format json\|ndjson\|csv\|table`、`--var`、`--vars-file`、`--query-id`、`--retry`、`--output`、`--force`、`--profile` |
+| `iwcli query stream` | 流式查询大结果集 | `--sql`、`--file`、`--stdin`、`--var`、`--vars-file`、`--query-id`、`--output`、`--force`、`--profile` |
+
+### 下载
+
+| 命令 | 作用 | 常用选项 |
+|---|---|---|
+| `iwcli download` | 服务端生成文件并下载 | `--output`（必填）、`--sql`、`--file`、`--stdin`、`--format csv\|text`、`--var`、`--vars-file`、`--retry`、`--force`、`--profile` |
+
+### Profile 与更新
+
+| 命令 | 作用 | 常用选项 |
+|---|---|---|
+| `iwcli profile list` | 查看 profile 地址 | 无 |
+| `iwcli profile set <name> <base_url>` | 设置 profile 地址 | 无 |
+| `iwcli update --check` | 检查新版本 | 无 |
+
+### 输出格式一览
+
+| 命令 | 默认格式 | 可选格式 |
+|---|---|---|
+| `iwcli tables` | `json` | `json`、`table` |
+| `iwcli columns` | `json` | `json`、`table` |
+| `iwcli query run` | `ndjson` | `json`、`ndjson`、`csv`、`table` |
+| `iwcli query stream` | `ndjson`（固定） | 无 |
+| `iwcli download` | `csv` | `csv`、`text` |

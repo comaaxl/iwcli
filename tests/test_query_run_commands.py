@@ -144,15 +144,33 @@ def test_query_run_accepts_stdin_sql_and_typed_vars() -> None:
     assert client.queries[0]["vars"] == {"active": True}
 
 
-def test_query_run_uses_table_for_interactive_terminal() -> None:
+def test_query_run_uses_ndjson_for_interactive_terminal() -> None:
     result = CliRunner().invoke(
         _app(Client(), stdout_is_tty=True),
         ["query", "run", "--sql", "SELECT employee_no FROM hr.employees"],
     )
 
     assert result.exit_code == 0
+    records = [json.loads(line) for line in result.output.splitlines()]
+    assert records == [
+        {"type": "meta", "columns": ["employee_no"], "column_types": ["text"], "max_rows": 100},
+        ["E001"],
+        {"type": "end", "row_count": 1, "truncated": False},
+    ]
+
+
+def test_query_run_explicit_table_is_human_readable() -> None:
+    result = CliRunner().invoke(
+        _app(Client(), stdout_is_tty=True),
+        ["query", "run", "--format", "table", "--sql", "SELECT employee_no FROM hr.employees"],
+    )
+
+    assert result.exit_code == 0
     assert "employee_no" in result.output
     assert "E001" in result.output
+    assert "…" not in result.output
+    assert "+" in result.output
+    assert "|" in result.output
 
 
 def test_query_run_uses_ndjson_when_redirected() -> None:

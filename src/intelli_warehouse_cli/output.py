@@ -164,9 +164,9 @@ def _should_transpose(columns: list[str], rows: list[Any], width: int) -> bool:
 
 
 def _render_horizontal_table(columns: list[str], rows: list[Any], width: int) -> str:
-    table = Table(show_header=True, header_style="bold")
+    table = Table(show_header=True, header_style="bold", box=box.ASCII, show_lines=True)
     for column in columns:
-        table.add_column(column, overflow="ellipsis", no_wrap=True, max_width=40)
+        table.add_column(column, overflow="fold")
     for row in rows:
         table.add_row(*[_format_cell(value) for value in row])
 
@@ -182,9 +182,9 @@ def _render_transposed_table(columns: list[str], rows: list[Any], width: int) ->
         if index > 1:
             console.print()
         console.print(f"Record {index}")
-        table = Table(show_header=False, pad_edge=False)
-        table.add_column("Field", style="bold", overflow="fold", max_width=40)
-        table.add_column("Value", overflow="fold", max_width=max(40, width - 45))
+        table = Table(show_header=False, box=box.ASCII, show_lines=True)
+        table.add_column("Field", style="bold", overflow="fold", max_width=32)
+        table.add_column("Value", overflow="fold", max_width=max(40, width - 38))
         for column, value in zip(columns, row, strict=True):
             table.add_row(column, _format_cell(value))
         console.print(table)

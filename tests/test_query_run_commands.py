@@ -292,6 +292,45 @@ def test_query_run_force_overwrites_output_atomically(tmp_path: Path) -> None:
     assert output.read_text(encoding="utf-8") == "\ufeffemployee_no\nE001\n"
 
 
+def test_query_run_excel_csv_wraps_numeric_values_as_text(tmp_path: Path) -> None:
+    class NumericClient(Client):
+        def query(
+            self,
+            sql: str,
+            *,
+            vars: dict[str, Any] | None = None,
+            query_id: str | None = None,
+        ) -> dict[str, Any]:
+            return {
+                "columns": ["cust_id"],
+                "column_types": ["numeric"],
+                "rows": [["272022120012520"]],
+                "row_count": 1,
+                "max_rows": 100,
+                "truncated": False,
+            }
+
+    output = tmp_path / "result.csv"
+    result = CliRunner().invoke(
+        _app(NumericClient()),
+        [
+            "query",
+            "run",
+            "--sql",
+            "SELECT cust_id FROM hr.customers",
+            "--format",
+            "csv",
+            "--excel",
+            "--output",
+            str(output),
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert output.read_bytes().startswith(b"\xef\xbb\xbf")
+    assert output.read_text(encoding="utf-8") == '\ufeffcust_id\n"=""272022120012520"""\n'
+
+
 def test_query_run_retries_only_when_explicitly_requested() -> None:
     class FlakyClient(Client):
         def __init__(self) -> None:

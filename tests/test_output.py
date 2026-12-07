@@ -39,6 +39,19 @@ def test_csv_uses_columns_once_and_formats_nulls_as_empty() -> None:
     assert render_csv(result) == 'employee_no,note\nE001,\n"E,002",quoted\n'
 
 
+def test_csv_excel_safe_wraps_wide_numeric_values_as_text() -> None:
+    result = {
+        "columns": ["cust_id", "amount"],
+        "column_types": ["numeric", "numeric"],
+        "rows": [["272022120012520", "120.50"]],
+        "row_count": 1,
+        "max_rows": 100,
+        "truncated": False,
+    }
+
+    assert render_csv(result, excel_safe=True) == 'cust_id,amount\n"=""272022120012520""","=""120.50"""\n'
+
+
 def test_table_renders_headers_and_row_values() -> None:
     result = {
         "columns": ["employee_no", "active"],

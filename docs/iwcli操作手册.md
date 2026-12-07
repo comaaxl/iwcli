@@ -73,13 +73,13 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 从发布包中找到 wheel 文件，例如：
 
 ```text
-intelli_warehouse_cli-0.2.7-py3-none-any.whl
+intelli_warehouse_cli-0.2.8-py3-none-any.whl
 ```
 
 安装：
 
 ```bash
-uv tool install /path/to/intelli_warehouse_cli-0.2.7-py3-none-any.whl
+uv tool install /path/to/intelli_warehouse_cli-0.2.8-py3-none-any.whl
 ```
 
 验证：
@@ -297,7 +297,7 @@ iwcli query run --profile test --format csv --sql "SELECT 1 AS value"
 - 默认始终输出 `ndjson`，便于应用和脚本稳定解析；
 - 需要人类查看时才显式传 `--format table`；
 - `--format json` 输出单对象，适合一次拿完整结果；
-- `--format csv` 输出纯表格数据；
+- `--format csv` 输出纯表格数据；需要给 Excel 用时可再加 `--excel`；
 - 显式传 `--format` 时以传参为准。
 
 `table` 会自动适应终端宽度：列少时显示带分隔线的横向表格；列很多或单列内容很宽时，会改成按行转置的「字段 / 值」纵向展示。单元格内容会折叠换行，不再用省略号截断。
@@ -356,6 +356,19 @@ iwcli query run \
 ```
 
 `--format csv` 配合 `--output` 写入文件时，会在文件开头加上 UTF-8 BOM，方便 Excel 直接打开时正确识别中文。直接输出到终端或管道时不会加 BOM，避免影响后续文本处理。
+
+如果 CSV 里有超过 15 位的 ID 或 `numeric` 数值，Excel 可能显示成科学计数法或舍入。需要直接用 Excel 打开时，加 `--excel` 会把这类数值写成文本：
+
+```bash
+iwcli query run \
+  --profile test \
+  --format csv \
+  --excel \
+  --sql "SELECT cust_id, amount FROM dwd.orders LIMIT 1000" \
+  --output orders.csv
+```
+
+`--excel` 只影响 `bigint`、`numeric`、`decimal` 类型字段，其他文本字段保持原样。
 
 保存 JSON：
 
@@ -631,7 +644,7 @@ iwcli download --profile test --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIM
 
 | 命令 | 作用 | 常用选项 |
 |---|---|---|
-| `iwcli query run` | 执行一次查询 | `--sql`、`--file`、`--stdin`、`--format json\|ndjson\|csv\|table`、`--var`、`--vars-file`、`--query-id`、`--retry`、`--output`、`--force`、`--profile` |
+| `iwcli query run` | 执行一次查询 | `--sql`、`--file`、`--stdin`、`--format json\|ndjson\|csv\|table`、`--excel`、`--var`、`--vars-file`、`--query-id`、`--retry`、`--output`、`--force`、`--profile` |
 | `iwcli query stream` | 流式查询大结果集 | `--sql`、`--file`、`--stdin`、`--var`、`--vars-file`、`--query-id`、`--output`、`--force`、`--profile` |
 
 ### 下载

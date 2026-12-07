@@ -60,15 +60,15 @@ def render_table(result: dict[str, Any]) -> str:
     return _render_horizontal_table(columns, rows, width)
 
 
-def render_tables_table(tables: list[dict[str, Any]]) -> str:
+def render_tables_table(tables: list[dict[str, Any]], *, width: int | None = None) -> str:
     if not tables:
         return "(no tables)"
 
     table = Table(show_header=True, header_style="bold")
-    table.add_column("Table", overflow="ellipsis", no_wrap=True, max_width=64)
-    table.add_column("Name", overflow="ellipsis", no_wrap=True, max_width=32)
-    table.add_column("Domain", overflow="ellipsis", no_wrap=True, max_width=24)
-    table.add_column("Description", overflow="ellipsis", no_wrap=True, max_width=64)
+    table.add_column("Table", overflow="fold")
+    table.add_column("Name", overflow="fold")
+    table.add_column("Domain", overflow="fold")
+    table.add_column("Description", overflow="fold")
     for item in tables:
         schema = str(item.get("schema") or "")
         table_name = str(item.get("table_name") or "")
@@ -81,7 +81,8 @@ def render_tables_table(tables: list[dict[str, Any]]) -> str:
         )
 
     output = io.StringIO()
-    Console(file=output, force_terminal=False, color_system=None, width=_terminal_width()).print(table)
+    console_width = width if width is not None else _terminal_width()
+    Console(file=output, force_terminal=False, color_system=None, width=console_width).print(table)
     return output.getvalue()
 
 

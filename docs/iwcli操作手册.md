@@ -73,13 +73,13 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 从发布包中找到 wheel 文件，例如：
 
 ```text
-intelli_warehouse_cli-0.2.1-py3-none-any.whl
+intelli_warehouse_cli-0.2.2-py3-none-any.whl
 ```
 
 安装：
 
 ```bash
-uv tool install /path/to/intelli_warehouse_cli-0.2.1-py3-none-any.whl
+uv tool install /path/to/intelli_warehouse_cli-0.2.2-py3-none-any.whl
 ```
 
 验证：
@@ -236,7 +236,7 @@ iwcli tables --profile test --format json --output tables.json
 iwcli tables --profile test --format table --output tables.txt
 ```
 
-默认规则和 `query run` 一致：交互终端默认 `table`，重定向或管道时默认 `json`，方便脚本解析。目标文件已存在时同样需要 `--force` 才能覆盖。
+`tables` 默认始终输出 `json`，方便脚本解析；只有显式传 `--format table` 时才显示表格。目标文件已存在时同样需要 `--force` 才能覆盖。
 
 查看第一张表摘要：
 

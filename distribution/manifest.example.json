@@ -1,37 +1,37 @@
 {
   "schema_version": 1,
   "project": "intelli-warehouse-cli",
-  "version": "0.2.9",
+  "version": "0.2.11",
   "source_repository": "https://github.com/comaaxl/iwcli",
   "artifacts": [
     {
       "target": "macos-arm64",
-      "file": "iwcli-0.2.9-macos-arm64.tar.gz",
+      "file": "iwcli-0.2.11-macos-arm64.tar.gz",
       "sha256": "FILL_FROM_SHA256SUMS"
     },
     {
       "target": "macos-x64",
-      "file": "iwcli-0.2.9-macos-x64.tar.gz",
+      "file": "iwcli-0.2.11-macos-x64.tar.gz",
       "sha256": "FILL_FROM_SHA256SUMS"
     },
     {
       "target": "windows-x64",
-      "file": "iwcli-0.2.9-windows-x64.zip",
+      "file": "iwcli-0.2.11-windows-x64.zip",
       "sha256": "FILL_FROM_SHA256SUMS"
     },
     {
       "target": "linux-x64",
-      "file": "iwcli-0.2.9-linux-x64.tar.gz",
+      "file": "iwcli-0.2.11-linux-x64.tar.gz",
       "sha256": "FILL_FROM_SHA256SUMS"
     },
     {
       "target": "linux-arm64",
-      "file": "iwcli-0.2.9-linux-arm64.tar.gz",
+      "file": "iwcli-0.2.11-linux-arm64.tar.gz",
       "sha256": "FILL_FROM_SHA256SUMS"
     },
     {
       "target": "wheel",
-      "file": "intelli_warehouse_cli-0.2.9-py3-none-any.whl",
+      "file": "intelli_warehouse_cli-0.2.11-py3-none-any.whl",
       "sha256": "FILL_FROM_SHA256SUMS"
     }
   ]

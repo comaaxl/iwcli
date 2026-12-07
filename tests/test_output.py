@@ -92,6 +92,8 @@ def test_table_formats_json_cells_as_readable_json() -> None:
 
 def test_tables_table_uses_qualified_name_and_readable_columns() -> None:
     description = "按天分区记录各平台/部门/干部的考核指标达成情况。"
+    notes = "常用业务指标口径，按天分区。"
+    example_sql = "SELECT * FROM dwa.orders WHERE day_id = 20261206"
     rendered = render_tables_table(
         [
             {
@@ -100,16 +102,23 @@ def test_tables_table_uses_qualified_name_and_readable_columns() -> None:
                 "name_zh": "订单表",
                 "domain": "销售",
                 "description": description,
+                "notes": notes,
+                "example_sql": example_sql,
             }
         ],
         width=200,
     )
 
-    assert "dwa.orders" in rendered
+    assert "dwa" in rendered
+    assert "orders" in rendered
     assert "订单表" in rendered
     assert "销售" in rendered
     assert description in rendered
+    assert notes in rendered
+    assert example_sql in rendered
     assert "…" not in rendered
+    assert "+" in rendered
+    assert "|" in rendered
 
 
 def test_columns_table_renders_full_metadata_without_ellipsis() -> None:

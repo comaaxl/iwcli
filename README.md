@@ -30,12 +30,12 @@ make install
 
 ## Profile
 
-三个 profile 都可通过本地配置文件覆盖默认地址：
+`dev` 默认指向本机 `http://127.0.0.1:8000`；`test` 和 `prod` 默认未设置，需要先配置地址：
 
 ```bash
 iwcli profile set dev http://127.0.0.1:8000
-iwcli profile set test http://10.211.55.5:8000
-iwcli profile set prod https://warehouse.example.com
+iwcli profile set test https://你的测试环境地址
+iwcli profile set prod https://你的生产地址
 iwcli profile list
 ```
 

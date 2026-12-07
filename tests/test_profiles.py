@@ -17,13 +17,15 @@ def test_profile_selection_priority_and_base_url_override(tmp_path) -> None:
     assert selected.name == "dev"
     assert selected.base_url == "http://127.0.0.1:9000"
 
+    config = ProfilesConfig(tmp_path / "config.json")
+    config.set_base_url("test", "http://test.example.com")
     from_environment = resolve_profile(
         None,
         environ={"WAREHOUSE_PROFILE": "test"},
-        config_path=tmp_path / "config.json",
+        config_path=config.path,
     )
     assert from_environment.name == "test"
-    assert from_environment.base_url == "http://10.211.55.5:8000"
+    assert from_environment.base_url == "http://test.example.com"
 
     default = resolve_profile(None, environ={}, config_path=tmp_path / "config.json")
     assert default.name == "dev"
@@ -66,3 +68,8 @@ def test_set_base_url_rejects_unknown_profile_and_bad_url(tmp_path) -> None:
 def test_production_profile_requires_explicit_base_url(tmp_path) -> None:
     with pytest.raises(ProfileError, match="WAREHOUSE_BASE_URL"):
         resolve_profile("prod", environ={}, config_path=tmp_path / "config.json")
+
+
+def test_test_profile_requires_explicit_base_url(tmp_path) -> None:
+    with pytest.raises(ProfileError, match="WAREHOUSE_BASE_URL"):
+        resolve_profile("test", environ={}, config_path=tmp_path / "config.json")

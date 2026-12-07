@@ -90,6 +90,7 @@ def test_table_formats_json_cells_as_readable_json() -> None:
 
 
 def test_tables_table_uses_qualified_name_and_readable_columns() -> None:
+    description = "按天分区记录各平台/部门/干部的考核指标达成情况。"
     rendered = render_tables_table(
         [
             {
@@ -97,12 +98,14 @@ def test_tables_table_uses_qualified_name_and_readable_columns() -> None:
                 "table_name": "orders",
                 "name_zh": "订单表",
                 "domain": "销售",
-                "description": "订单明细",
+                "description": description,
             }
-        ]
+        ],
+        width=200,
     )
 
     assert "dwa.orders" in rendered
     assert "订单表" in rendered
     assert "销售" in rendered
-    assert "订单明细" in rendered
+    assert description in rendered
+    assert "…" not in rendered

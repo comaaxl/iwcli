@@ -208,8 +208,9 @@ def create_app(
         finally:
             client.close()
         selected_format = _validate_tables_output_format(output_format)
-        effective_format = selected_format or ("table" if is_tty() else "json")
-        rendered = _render_tables_result(effective_format, tables)
+        effective_format = selected_format or "json"
+        table_width = None if is_tty() else 240
+        rendered = _render_tables_result(effective_format, tables, table_width)
         if output_path is None:
             typer.echo(rendered, nl=not rendered.endswith("\n"))
         else:
@@ -527,11 +528,11 @@ def _render_query_result(output_format: str, result: dict[str, object]) -> str:
     raise typer.BadParameter("Unsupported format. Choose json, ndjson, csv, or table")
 
 
-def _render_tables_result(output_format: str, tables: list[dict[str, Any]]) -> str:
+def _render_tables_result(output_format: str, tables: list[dict[str, Any]], width: int | None = None) -> str:
     if output_format == "json":
         return render_json_array(tables)
     if output_format == "table":
-        return render_tables_table(tables)
+        return render_tables_table(tables, width=width)
     raise typer.BadParameter("Unsupported format. Choose json or table")
 
 

@@ -130,6 +130,12 @@ def test_columns_table_renders_full_metadata_without_ellipsis() -> None:
                 "column_name": "day_id",
                 "data_type": "integer",
                 "is_nullable": "NO",
+                "column_default": "nextval('day_id_seq'::regclass)",
+                "character_maximum_length": None,
+                "numeric_precision": 32,
+                "numeric_scale": 0,
+                "datetime_precision": None,
+                "udt_name": "int4",
                 "is_partition_column": True,
                 "col_comment": comment,
             }
@@ -140,6 +146,11 @@ def test_columns_table_renders_full_metadata_without_ellipsis() -> None:
     assert "day_id" in rendered
     assert "integer" in rendered
     assert "NO" in rendered
+    assert "nextval" in rendered
+    assert "32" in rendered
+    assert "int4" in rendered
     assert "是" in rendered
     assert comment in rendered
     assert "…" not in rendered
+    assert "+" in rendered
+    assert "|" in rendered

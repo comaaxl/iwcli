@@ -96,11 +96,17 @@ def render_columns_table(columns: list[dict[str, Any]], *, width: int | None = N
     if not columns:
         return "(no columns)"
 
-    table = Table(show_header=True, header_style="bold")
+    table = Table(show_header=True, header_style="bold", box=box.ASCII, show_lines=True)
     table.add_column("#", overflow="fold", justify="right")
     table.add_column("Column", overflow="fold")
     table.add_column("Type", overflow="fold")
     table.add_column("Nullable", overflow="fold")
+    table.add_column("Default", overflow="fold")
+    table.add_column("Max Len", overflow="fold")
+    table.add_column("Num Precision", overflow="fold")
+    table.add_column("Num Scale", overflow="fold")
+    table.add_column("Datetime Precision", overflow="fold")
+    table.add_column("UDT", overflow="fold")
     table.add_column("Partition", overflow="fold")
     table.add_column("Comment", overflow="fold")
     for item in columns:
@@ -109,6 +115,12 @@ def render_columns_table(columns: list[dict[str, Any]], *, width: int | None = N
             str(item.get("column_name") or ""),
             str(item.get("data_type") or ""),
             str(item.get("is_nullable") or ""),
+            str(item.get("column_default") or ""),
+            str(item.get("character_maximum_length") or ""),
+            str(item.get("numeric_precision") or ""),
+            str(item.get("numeric_scale") or ""),
+            str(item.get("datetime_precision") or ""),
+            str(item.get("udt_name") or ""),
             "是" if item.get("is_partition_column") else "",
             str(item.get("col_comment") or ""),
         )

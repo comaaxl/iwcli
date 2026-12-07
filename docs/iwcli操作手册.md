@@ -73,13 +73,13 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 从发布包中找到 wheel 文件，例如：
 
 ```text
-intelli_warehouse_cli-0.2.4-py3-none-any.whl
+intelli_warehouse_cli-0.2.5-py3-none-any.whl
 ```
 
 安装：
 
 ```bash
-uv tool install /path/to/intelli_warehouse_cli-0.2.4-py3-none-any.whl
+uv tool install /path/to/intelli_warehouse_cli-0.2.5-py3-none-any.whl
 ```
 
 验证：

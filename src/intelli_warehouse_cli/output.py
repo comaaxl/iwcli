@@ -43,28 +43,13 @@ def render_result_ndjson(result: dict[str, Any]) -> str:
     return "".join(render_ndjson_record(record) + "\n" for record in records)
 
 
-def render_csv(result: dict[str, Any], *, excel_safe: bool = False) -> str:
+def render_csv(result: dict[str, Any]) -> str:
     output = io.StringIO(newline="")
-    writer = csv.writer(output, lineterminator="\n")
+    writer = csv.writer(output, lineterminator="\n", quoting=csv.QUOTE_NONNUMERIC)
     writer.writerow(result["columns"])
     for row in result["rows"]:
-        if excel_safe:
-            values = [
-                _excel_safe_cell(value, column_type)
-                for value, column_type in zip(row, result["column_types"], strict=True)
-            ]
-        else:
-            values = ["" if value is None else value for value in row]
-        writer.writerow(values)
+        writer.writerow(["" if value is None else value for value in row])
     return output.getvalue()
-
-
-def _excel_safe_cell(value: Any, column_type: str) -> Any:
-    if value is None:
-        return ""
-    if column_type in {"bigint", "numeric", "decimal"} and isinstance(value, str) and value:
-        return f'="{value}"'
-    return value
 
 
 def render_table(result: dict[str, Any]) -> str:

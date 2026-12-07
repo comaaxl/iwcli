@@ -2,29 +2,67 @@ from __future__ import annotations
 
 import pytest
 
-from intelli_warehouse_cli.profiles import ProfileError, resolve_profile
+from intelli_warehouse_cli.profiles import ProfileError, ProfilesConfig, resolve_profile
 
 
-def test_profile_selection_priority_and_base_url_override() -> None:
+def test_profile_selection_priority_and_base_url_override(tmp_path) -> None:
     selected = resolve_profile(
         "dev",
         environ={
             "WAREHOUSE_PROFILE": "test",
             "WAREHOUSE_BASE_URL": "http://127.0.0.1:9000",
         },
+        config_path=tmp_path / "config.json",
     )
     assert selected.name == "dev"
     assert selected.base_url == "http://127.0.0.1:9000"
 
-    from_environment = resolve_profile(None, environ={"WAREHOUSE_PROFILE": "test"})
+    from_environment = resolve_profile(
+        None,
+        environ={"WAREHOUSE_PROFILE": "test"},
+        config_path=tmp_path / "config.json",
+    )
     assert from_environment.name == "test"
     assert from_environment.base_url == "http://10.211.55.5:8000"
 
-    default = resolve_profile(None, environ={})
+    default = resolve_profile(None, environ={}, config_path=tmp_path / "config.json")
     assert default.name == "dev"
     assert default.base_url == "http://127.0.0.1:8000"
 
 
-def test_production_profile_requires_explicit_base_url() -> None:
+def test_config_file_overrides_builtin_defaults_for_every_profile(tmp_path) -> None:
+    config = ProfilesConfig(tmp_path / "config.json")
+    config.set_base_url("dev", "http://localhost:9001/")
+    config.set_base_url("test", "http://localhost:9002")
+    config.set_base_url("prod", "https://warehouse.example.com")
+
+    assert resolve_profile("dev", environ={}, config_path=config.path).base_url == "http://localhost:9001"
+    assert resolve_profile("test", environ={}, config_path=config.path).base_url == "http://localhost:9002"
+    assert resolve_profile("prod", environ={}, config_path=config.path).base_url == "https://warehouse.example.com"
+
+
+def test_environment_variable_still_beats_config_file(tmp_path) -> None:
+    config = ProfilesConfig(tmp_path / "config.json")
+    config.set_base_url("test", "http://config.example.com")
+
+    selected = resolve_profile(
+        "test",
+        environ={"WAREHOUSE_BASE_URL": "http://env.example.com"},
+        config_path=config.path,
+    )
+
+    assert selected.base_url == "http://env.example.com"
+
+
+def test_set_base_url_rejects_unknown_profile_and_bad_url(tmp_path) -> None:
+    config = ProfilesConfig(tmp_path / "config.json")
+
+    with pytest.raises(ProfileError, match="Unknown profile"):
+        config.set_base_url("staging", "http://example.com")
+    with pytest.raises(ProfileError, match="http:// or https://"):
+        config.set_base_url("test", "ftp://example.com")
+
+
+def test_production_profile_requires_explicit_base_url(tmp_path) -> None:
     with pytest.raises(ProfileError, match="WAREHOUSE_BASE_URL"):
-        resolve_profile("prod", environ={})
+        resolve_profile("prod", environ={}, config_path=tmp_path / "config.json")

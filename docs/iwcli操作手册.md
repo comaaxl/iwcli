@@ -20,15 +20,24 @@
 
 API Key 是个人凭据，不要发到群里、写进代码或提交到 Git。
 
-常用服务地址：
+默认服务地址：
 
-| Profile | 地址 | 适用 |
+| Profile | 默认地址 | 适用 |
 |---|---|---|
 | `dev` | `http://127.0.0.1:8000` | 本机开发服务 |
 | `test` | `http://10.211.55.5:8000` | 测试环境 |
-| `prod` | 需要设置 `WAREHOUSE_BASE_URL` | 生产环境 |
+| `prod` | 未设置 | 生产环境 |
 
-生产环境必须先设置地址：
+三个 profile 的地址都可以改成你们自己的环境：
+
+```bash
+iwcli profile set dev http://127.0.0.1:8000
+iwcli profile set test http://10.211.55.5:8000
+iwcli profile set prod https://你的生产地址
+iwcli profile list
+```
+
+这些配置会保存到本机配置目录下的 `config.json`。也可以临时覆盖当前 profile，环境变量优先级最高：
 
 ```bash
 export WAREHOUSE_BASE_URL="https://你的生产地址"
@@ -64,13 +73,13 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 从发布包中找到 wheel 文件，例如：
 
 ```text
-intelli_warehouse_cli-0.1.0-py3-none-any.whl
+intelli_warehouse_cli-0.2.0-py3-none-any.whl
 ```
 
 安装：
 
 ```bash
-uv tool install /path/to/intelli_warehouse_cli-0.1.0-py3-none-any.whl
+uv tool install /path/to/intelli_warehouse_cli-0.2.0-py3-none-any.whl
 ```
 
 验证：
@@ -186,7 +195,7 @@ iwcli auth status --profile test
 iwcli auth logout --profile test
 ```
 
-退出只影响当前 profile，不影响其他 profile。
+每个 profile 都各自保存一份 API Key，互不共享。`--profile test` 的退出只会删除 `test` 的凭据，`dev` 和 `prod` 如果登录过会保持登录状态不变。
 
 ### 免登录方式
 
@@ -213,6 +222,21 @@ iwcli tables --profile test
 ```
 
 输出是 JSON 数组，每项包含表名、中文名、描述、主题域和示例 SQL 等字段。
+
+终端里想看人类友好的表格：
+
+```bash
+iwcli tables --profile test --format table
+```
+
+导出到文件：
+
+```bash
+iwcli tables --profile test --format json --output tables.json
+iwcli tables --profile test --format table --output tables.txt
+```
+
+默认规则和 `query run` 一致：交互终端默认 `table`，重定向或管道时默认 `json`，方便脚本解析。目标文件已存在时同样需要 `--force` 才能覆盖。
 
 查看第一张表摘要：
 
@@ -258,6 +282,8 @@ iwcli query run --profile test --format csv --sql "SELECT 1 AS value"
 - 终端交互时默认 `table`；
 - 重定向或管道时默认 `ndjson`；
 - 显式传 `--format` 时以传参为准。
+
+`table` 会自动适应终端宽度：列少时显示常规横向表格；列很多或单列内容很宽时，会改成按行转置的「字段 / 值」纵向展示，避免把宽表压成一串竖线。
 
 ### 查询真实表
 

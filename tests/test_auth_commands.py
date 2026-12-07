@@ -119,3 +119,4 @@ def test_auth_logout_deletes_only_selected_profile_store() -> None:
 
     assert result.exit_code == 0
     assert store.deleted == 1
+    assert "other profiles are unchanged" in result.output

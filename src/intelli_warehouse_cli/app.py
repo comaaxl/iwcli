@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 from collections.abc import Callable, Iterator
@@ -19,6 +18,7 @@ from intelli_warehouse_cli.credentials import Credential, CredentialStore
 from intelli_warehouse_cli.errors import ApiError, StreamProtocolError, exit_code_for
 from intelli_warehouse_cli.files import atomic_download, atomic_output
 from intelli_warehouse_cli.output import (
+    render_columns_table,
     render_compact_json,
     render_csv,
     render_json_array,
@@ -207,7 +207,7 @@ def create_app(
                 _report_expected_error(exc)
         finally:
             client.close()
-        selected_format = _validate_tables_output_format(output_format)
+        selected_format = _validate_metadata_output_format(output_format)
         effective_format = selected_format or "json"
         table_width = None if is_tty() else 240
         rendered = _render_tables_result(effective_format, tables, table_width)
@@ -226,6 +226,9 @@ def create_app(
     def columns_command(
         table: Annotated[str, typer.Argument()],
         profile: Annotated[str, typer.Option("--profile")] = "dev",
+        output_format: Annotated[str | None, typer.Option("--format")] = None,
+        output_path: Annotated[Path | None, typer.Option("--output")] = None,
+        force: Annotated[bool, typer.Option("--force")] = False,
     ) -> None:
         client = _authenticated_client(profile)
         try:
@@ -237,7 +240,20 @@ def create_app(
                 _report_expected_error(exc)
         finally:
             client.close()
-        typer.echo(json.dumps(columns, ensure_ascii=False, separators=(",", ":")))
+        selected_format = _validate_metadata_output_format(output_format)
+        effective_format = selected_format or "json"
+        table_width = None if is_tty() else 240
+        rendered = _render_columns_result(effective_format, columns, table_width)
+        if output_path is None:
+            typer.echo(rendered, nl=not rendered.endswith("\n"))
+        else:
+            try:
+                with atomic_output(output_path, force=force) as output:
+                    output.write(rendered)
+                    if not rendered.endswith("\n"):
+                        output.write("\n")
+            except (FileExistsError, OSError) as exc:
+                _report_file_error(exc)
 
     @query_app.command("run")
     def query_run(
@@ -536,7 +552,15 @@ def _render_tables_result(output_format: str, tables: list[dict[str, Any]], widt
     raise typer.BadParameter("Unsupported format. Choose json or table")
 
 
-def _validate_tables_output_format(output_format: str | None) -> str | None:
+def _render_columns_result(output_format: str, columns: list[dict[str, Any]], width: int | None = None) -> str:
+    if output_format == "json":
+        return render_json_array(columns)
+    if output_format == "table":
+        return render_columns_table(columns, width=width)
+    raise typer.BadParameter("Unsupported format. Choose json or table")
+
+
+def _validate_metadata_output_format(output_format: str | None) -> str | None:
     if output_format is not None and output_format not in {"json", "table"}:
         raise typer.BadParameter("Unsupported format. Choose json or table")
     return output_format

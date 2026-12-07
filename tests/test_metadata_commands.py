@@ -121,6 +121,30 @@ def test_columns_command_passes_qualified_table() -> None:
     assert client.columns_calls == ["dwa.orders"]
 
 
+def test_columns_command_renders_human_friendly_table() -> None:
+    client = Client()
+
+    result = CliRunner().invoke(_app(client), ["columns", "dwa.orders", "--format", "table"])
+
+    assert result.exit_code == 0
+    assert "order_id" in result.output
+    assert "bigint" in result.output
+    assert "Column" in result.output
+
+
+def test_columns_command_writes_json_to_file(tmp_path) -> None:
+    client = Client()
+    output = tmp_path / "columns.json"
+
+    result = CliRunner().invoke(
+        _app(client),
+        ["columns", "dwa.orders", "--format", "json", "--output", str(output)],
+    )
+
+    assert result.exit_code == 0
+    assert json.loads(output.read_text(encoding="utf-8")) == [{"column_name": "order_id", "data_type": "bigint"}]
+
+
 def test_profile_error_maps_to_usage_exit_code() -> None:
     def fail_client(profile: str, api_key: str) -> Client:
         raise ProfileError("WAREHOUSE_BASE_URL is required")

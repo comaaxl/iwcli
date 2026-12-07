@@ -48,8 +48,26 @@ def render_csv(result: dict[str, Any]) -> str:
     writer = csv.writer(output, lineterminator="\n", quoting=csv.QUOTE_NONNUMERIC)
     writer.writerow(result["columns"])
     for row in result["rows"]:
-        writer.writerow(["" if value is None else value for value in row])
+        writer.writerow([_excel_text_cell(value) for value in row])
     return output.getvalue()
+
+
+def _excel_text_cell(value: Any) -> Any:
+    if value is None:
+        return ""
+    if isinstance(value, str) and _is_wide_numeric(value):
+        return f'="{value}"'
+    return value
+
+
+def _is_wide_numeric(value: str) -> bool:
+    text = value.strip()
+    if not text:
+        return False
+    if text[0] in {"+", "-"}:
+        text = text[1:]
+    integer_part = text.split(".", 1)[0]
+    return integer_part.isdigit() and len(integer_part) > 15
 
 
 def render_table(result: dict[str, Any]) -> str:

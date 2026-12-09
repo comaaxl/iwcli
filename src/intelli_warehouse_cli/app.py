@@ -27,7 +27,13 @@ from intelli_warehouse_cli.output import (
     render_table,
     render_tables_table,
 )
-from intelli_warehouse_cli.profiles import PROFILE_NAMES, ProfileError, ProfilesConfig, resolve_profile
+from intelli_warehouse_cli.profiles import (
+    PROFILE_NAMES,
+    ProfileError,
+    ProfilesConfig,
+    resolve_profile,
+    validate_proxy_url,
+)
 from intelli_warehouse_cli.retry import run_with_retries
 from intelli_warehouse_cli.update import fetch_update_info, is_newer_version
 from intelli_warehouse_cli.vars import VarsError, load_vars
@@ -79,7 +85,9 @@ class ClientLike(Protocol):
 
 
 StoreFactory = Callable[[str], StoreLike]
-ClientFactory = Callable[[str, str], ClientLike]
+ClientFactory = Callable[[str, str, str | None, bool], ClientLike]
+ProxyOption = Annotated[str | None, typer.Option("--proxy", help="Use an explicit HTTP proxy for Warehouse requests")]
+NoProxyOption = Annotated[bool, typer.Option("--no-proxy", help="Ignore profile and environment proxy settings")]
 
 
 def create_app(
@@ -120,7 +128,8 @@ def create_app(
         for name in PROFILE_NAMES:
             try:
                 resolved = resolve_profile(name, environ=os.environ, config_path=config.path)
-                typer.echo(f"{name}\t{resolved.base_url}")
+                proxy_suffix = f"\tproxy={resolved.proxy}" if resolved.proxy else ""
+                typer.echo(f"{name}\t{resolved.base_url}{proxy_suffix}")
             except ProfileError:
                 typer.echo(f"{name}\t(unset)")
 
@@ -128,22 +137,39 @@ def create_app(
     def profile_set(
         name: Annotated[str, typer.Argument()],
         base_url: Annotated[str, typer.Argument()],
+        proxy: ProxyOption = None,
+        no_proxy: NoProxyOption = False,
     ) -> None:
+        _validate_proxy_options(proxy, no_proxy)
         config = ProfilesConfig()
         try:
             config.set_base_url(name, base_url)
+            if proxy is not None:
+                config.set_proxy(name, proxy)
+            elif no_proxy:
+                config.clear_proxy(name)
             resolved = resolve_profile(name, environ=os.environ, config_path=config.path)
         except ProfileError as exc:
             _report_expected_error(exc)
         typer.echo(f"Set profile {name} base URL to {resolved.base_url}")
 
-    def _authenticated_client(profile: str) -> ClientLike:
+    def _validate_proxy_options(proxy: str | None, no_proxy: bool) -> None:
+        if proxy is not None and no_proxy:
+            raise typer.BadParameter("--proxy and --no-proxy cannot be used together")
+        if proxy is not None:
+            try:
+                validate_proxy_url(proxy)
+            except ProfileError as exc:
+                raise typer.BadParameter(str(exc)) from exc
+
+    def _authenticated_client(profile: str, proxy: str | None, no_proxy: bool) -> ClientLike:
+        _validate_proxy_options(proxy, no_proxy)
         credential = store_factory(profile).resolve()
         if credential is None:
             typer.echo(f"Not authenticated for profile {profile}", err=True)
             raise typer.Exit(code=3)
         try:
-            return client_builder(profile, credential.api_key)
+            return client_builder(profile, credential.api_key, proxy, no_proxy)
         except ProfileError as exc:
             _report_expected_error(exc)
 
@@ -151,13 +177,16 @@ def create_app(
     def auth_login(
         profile: Annotated[str, typer.Option("--profile")] = "dev",
         stdin: Annotated[bool, typer.Option("--stdin")] = False,
+        proxy: ProxyOption = None,
+        no_proxy: NoProxyOption = False,
     ) -> None:
+        _validate_proxy_options(proxy, no_proxy)
         api_key = sys.stdin.readline().strip() if stdin else typer.prompt("API key", hide_input=True)
         if not api_key:
             raise typer.BadParameter("API key must not be empty")
 
         try:
-            client = client_builder(profile, api_key)
+            client = client_builder(profile, api_key, proxy, no_proxy)
         except ProfileError as exc:
             _report_expected_error(exc)
         try:
@@ -196,8 +225,10 @@ def create_app(
         output_format: Annotated[str | None, typer.Option("--format")] = None,
         output_path: Annotated[Path | None, typer.Option("--output")] = None,
         force: Annotated[bool, typer.Option("--force")] = False,
+        proxy: ProxyOption = None,
+        no_proxy: NoProxyOption = False,
     ) -> None:
-        client = _authenticated_client(profile)
+        client = _authenticated_client(profile, proxy, no_proxy)
         try:
             try:
                 tables = client.tables()
@@ -229,8 +260,10 @@ def create_app(
         output_format: Annotated[str | None, typer.Option("--format")] = None,
         output_path: Annotated[Path | None, typer.Option("--output")] = None,
         force: Annotated[bool, typer.Option("--force")] = False,
+        proxy: ProxyOption = None,
+        no_proxy: NoProxyOption = False,
     ) -> None:
-        client = _authenticated_client(profile)
+        client = _authenticated_client(profile, proxy, no_proxy)
         try:
             try:
                 columns = client.columns(table)
@@ -268,6 +301,8 @@ def create_app(
         output_path: Annotated[Path | None, typer.Option("--output")] = None,
         force: Annotated[bool, typer.Option("--force")] = False,
         profile: Annotated[str, typer.Option("--profile")] = "dev",
+        proxy: ProxyOption = None,
+        no_proxy: NoProxyOption = False,
     ) -> None:
         statement = _read_sql(sql=sql, sql_file=sql_file, use_stdin=use_stdin)
         try:
@@ -276,7 +311,7 @@ def create_app(
             raise typer.BadParameter(str(exc)) from exc
 
         selected_format = _validate_output_format(output_format)
-        client = _authenticated_client(profile)
+        client = _authenticated_client(profile, proxy, no_proxy)
         effective_query_id = query_id or new_query_id()
         try:
             try:
@@ -328,6 +363,8 @@ def create_app(
         vars_file: Annotated[Path | None, typer.Option("--vars-file")] = None,
         query_id: Annotated[str | None, typer.Option("--query-id")] = None,
         profile: Annotated[str, typer.Option("--profile")] = "dev",
+        proxy: ProxyOption = None,
+        no_proxy: NoProxyOption = False,
     ) -> None:
         statement = _read_sql(sql=sql, sql_file=sql_file, use_stdin=use_stdin)
         try:
@@ -338,7 +375,7 @@ def create_app(
         if output_path is not None and output_path.exists() and not force:
             _report_file_error(FileExistsError(f"Output file already exists: {output_path}"))
 
-        client = _authenticated_client(profile)
+        client = _authenticated_client(profile, proxy, no_proxy)
         effective_query_id = query_id or new_query_id()
         try:
             try:
@@ -381,6 +418,8 @@ def create_app(
         force: Annotated[bool, typer.Option("--force")] = False,
         retries: Annotated[int, typer.Option("--retry")] = 0,
         profile: Annotated[str, typer.Option("--profile")] = "dev",
+        proxy: ProxyOption = None,
+        no_proxy: NoProxyOption = False,
     ) -> None:
         statement = _read_sql(sql=sql, sql_file=sql_file, use_stdin=use_stdin)
         try:
@@ -392,7 +431,7 @@ def create_app(
         if output_path.exists() and not force:
             _report_file_error(FileExistsError(f"Output file already exists: {output_path}"))
 
-        client = _authenticated_client(profile)
+        client = _authenticated_client(profile, proxy, no_proxy)
         try:
             try:
                 export = client.create_download(
@@ -507,13 +546,19 @@ def create_app(
     return app
 
 
-def _build_client(profile_name: str, api_key: str) -> WarehouseClient:
-    profile = resolve_profile(profile_name, environ=os.environ)
+def _build_client(profile_name: str, api_key: str, proxy: str | None, no_proxy: bool) -> WarehouseClient:
+    profile = resolve_profile(
+        profile_name,
+        environ=os.environ,
+        proxy_override=proxy,
+        no_proxy=no_proxy,
+    )
     return WarehouseClient(
         base_url=profile.base_url,
         api_key=api_key,
         client_version=__version__,
         client_platform=detect_client_platform(),
+        proxy=profile.proxy,
     )
 
 

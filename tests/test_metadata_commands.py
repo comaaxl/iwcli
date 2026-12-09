@@ -76,7 +76,7 @@ class Client:
 
 def _app(client: Client) -> typer.Typer:
     return create_app(
-        client_factory=lambda profile, api_key: client,
+        client_factory=lambda profile, api_key, proxy, no_proxy: client,
         credential_store_factory=lambda profile: Store(),
     )
 
@@ -147,7 +147,7 @@ def test_columns_command_writes_json_to_file(tmp_path) -> None:
 
 
 def test_profile_error_maps_to_usage_exit_code() -> None:
-    def fail_client(profile: str, api_key: str) -> Client:
+    def fail_client(profile: str, api_key: str, proxy: str | None, no_proxy: bool) -> Client:
         raise ProfileError("WAREHOUSE_BASE_URL is required")
 
     app = create_app(
@@ -159,3 +159,36 @@ def test_profile_error_maps_to_usage_exit_code() -> None:
 
     assert result.exit_code == 2
     assert "WAREHOUSE_BASE_URL is required" in result.stderr
+
+
+def test_proxy_options_are_passed_to_client_factory() -> None:
+    captured: dict[str, object] = {}
+
+    def capture_client(profile: str, api_key: str, proxy: str | None, no_proxy: bool) -> Client:
+        captured.update(proxy=proxy, no_proxy=no_proxy)
+        return Client()
+
+    app = create_app(
+        client_factory=capture_client,
+        credential_store_factory=lambda profile: Store(),
+    )
+
+    result = CliRunner().invoke(app, ["tables", "--proxy", "http://proxy.example.com:8080"])
+
+    assert result.exit_code == 0
+    assert captured == {"proxy": "http://proxy.example.com:8080", "no_proxy": False}
+
+
+def test_proxy_and_no_proxy_are_mutually_exclusive() -> None:
+    app = create_app(
+        client_factory=lambda profile, api_key, proxy, no_proxy: Client(),
+        credential_store_factory=lambda profile: Store(),
+    )
+
+    result = CliRunner().invoke(
+        app,
+        ["tables", "--proxy", "http://proxy.example.com:8080", "--no-proxy"],
+    )
+
+    assert result.exit_code == 2
+    assert "cannot be used together" in result.stderr

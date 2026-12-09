@@ -2,7 +2,7 @@
 
 `WarehouseClient` 是 `intelli-warehouse-cli` 包内置的 Python 客户端库。应用后端、脚本和内部工具可以用它访问 Warehouse `/api/v1`，不需要数据库连接串。
 
-它和 `iwcli` 使用同一套接口、鉴权、SQL 治理、RLS 和审计；区别是 `WarehouseClient` 面向 Python 代码，适合集成到你自己的程序里。
+它和 `iwcli` 在同一个 Python 包内，版本同步发布。更新 `iwcli` 时，`WarehouseClient` 也会一起更新。两者使用同一套接口、鉴权、SQL 治理、RLS 和审计；区别是 `WarehouseClient` 面向 Python 代码，适合集成到你自己的程序里。
 
 ## 1. 安装
 
@@ -23,13 +23,13 @@ python -m pip install "intelli-warehouse-cli @ git+https://github.com/comaaxl/iw
 ### 安装 wheel
 
 ```bash
-uv add /path/to/intelli_warehouse_cli-0.1.0-py3-none-any.whl
+uv add /path/to/intelli_warehouse_cli-0.2.15-py3-none-any.whl
 ```
 
 或使用 pip：
 
 ```bash
-python -m pip install /path/to/intelli_warehouse_cli-0.1.0-py3-none-any.whl
+python -m pip install /path/to/intelli_warehouse_cli-0.2.15-py3-none-any.whl
 ```
 
 ### 仓库内开发运行
@@ -58,7 +58,7 @@ from intelli_warehouse_cli.client import WarehouseClient
 api_key = os.environ["WAREHOUSE_API_KEY"]
 
 with WarehouseClient(
-    base_url="http://10.211.55.5:8000",
+    base_url="http://warehouse.example.com",
     api_key=api_key,
 ) as client:
     result = client.query("SELECT 1 AS value")
@@ -77,13 +77,14 @@ export WAREHOUSE_API_KEY="你的APIKey"
 
 ```python
 WarehouseClient(
-    base_url="http://10.211.55.5:8000",
+    base_url="http://warehouse.example.com",
     api_key=api_key,
     client_name="my-app",
     client_version="1.0.0",
     client_platform="my-platform",
     timeout=None,
     download_timeout=None,
+    proxy=None,
 )
 ```
 
@@ -96,6 +97,7 @@ WarehouseClient(
 | `client_platform` | 调用方平台，默认自动识别 |
 | `timeout` | 普通 API 请求超时；传 `None` 时使用环境变量/默认值 |
 | `download_timeout` | 下载请求超时；传 `None` 时使用环境变量/默认值 |
+| `proxy` | 可选显式 HTTP 代理；`None` 表示直连 |
 
 默认读超时：
 
@@ -112,6 +114,26 @@ export WAREHOUSE_CLI_DOWNLOAD_TIMEOUT=1200
 ```
 
 `client_name`、`client_version` 和 `client_platform` 会进入服务端审计 details，方便区分不同调用方。
+
+### 代理策略
+
+`WarehouseClient` 默认直连 Warehouse，不读取系统代理，也不读取
+`HTTP_PROXY`、`HTTPS_PROXY` 或 `ALL_PROXY`。这样可以避免 Clash、FLClash
+等本机代理软件错误接管内网请求。
+
+如果部署环境必须通过 HTTP 代理访问 Warehouse，在构造函数中显式传入：
+
+```python
+client = WarehouseClient(
+    base_url="http://warehouse.example.com",
+    api_key=api_key,
+    proxy="http://proxy.example.com:8080",
+)
+```
+
+代理地址只支持 `http://` 和 `https://`。`proxy=None` 时会直接访问 `base_url`。
+如果同时传入自定义 `transport` 和 `proxy`，`httpx` 会拒绝这种组合；自定义传输层通常
+由测试框架或特殊网络集成使用。
 
 ## 4. 查看元数据
 
@@ -316,7 +338,7 @@ client.download_file(export["download_url"], Path("bsc.csv"))
 
 注意：
 
-- `file_format` 支持 `csv` 和 `text`；
+- `file_format` 支持 `csv`、`text` 和 `ndjson`；
 - `download_file()` 只允许访问与 `base_url` 同源的下载地址；
 - 下载 URL 由服务端返回，不要自己拼接；
 - 导出创建是单次请求，业务代码不要对这一步做自动重试。
@@ -407,3 +429,150 @@ JavaScript 和部分 JSON 处理器无法安全表示超过 2^53 的整数。字
 ### 下载失败可以重试吗？
 
 可以重试 `download_file()`。不要自动重试 `create_download()`，否则响应丢失后可能重复创建导出文件。
+
+### 浏览器能访问，为什么客户端还要单独配置代理？
+
+浏览器、`curl`、Python `httpx` 对系统代理和代理例外规则的实现并不一致。
+`WarehouseClient` 现在固定默认直连，因此浏览器或代理软件是否读取系统代理，
+不再影响客户端访问 Warehouse。确需代理时必须通过 `proxy` 参数显式指定。
+
+## 14. 所有可用方法
+
+### 方法速览
+
+| 方法 | 对应服务端接口 | 返回 |
+|---|---|---|
+| `WarehouseClient(...)` | 无，创建本地连接 | `WarehouseClient` |
+| `tables()` | `GET /api/v1/tables` | `list[dict]` |
+| `columns(table)` | `GET /api/v1/tables/{schema}.{table}/columns` | `list[dict]` |
+| `query(sql, *, vars=None, query_id=None)` | `POST /api/v1/query` | `dict` |
+| `query_stream(sql, *, vars=None, query_id=None)` | `POST /api/v1/query/stream` | `Iterator[Any]` |
+| `cancel(query_id)` | `POST /api/v1/query/cancel` | `bool` |
+| `create_download(sql, *, file_format="csv", vars=None)` | `POST /api/v1/download` | `dict` |
+| `download_file(url, output_path)` | `GET /portal/download/{token}` | `None` |
+| `close()` | 无，关闭本地连接 | `None` |
+
+### 构造函数
+
+```python
+WarehouseClient(
+    *,
+    base_url: str,
+    api_key: str,
+    client_name: str = "iwcli",
+    client_version: str = __version__,
+    client_platform: str = detect_client_platform(),
+    timeout: float | httpx.Timeout | None = None,
+    download_timeout: float | httpx.Timeout | None = None,
+    proxy: str | None = None,
+    transport: httpx.BaseTransport | None = None,
+)
+```
+
+| 参数 | 说明 |
+|---|---|
+| `base_url` | Warehouse 服务地址，必填 |
+| `api_key` | 个人 API Key，必填 |
+| `client_name` | 审计中的应用名，默认 `iwcli` |
+| `client_version` | 调用方版本，默认使用当前包版本 |
+| `client_platform` | 调用方平台，默认自动识别 |
+| `timeout` | 普通 API 请求超时；`None` 时使用默认值或环境变量 |
+| `download_timeout` | 下载请求超时；`None` 时使用默认值或环境变量 |
+| `proxy` | 显式 HTTP 代理；`None` 时直连，默认不读取系统或环境代理 |
+| `transport` | 自定义 `httpx` transport，通常用于测试或特殊网络场景 |
+
+### tables()
+
+```python
+def tables(self) -> list[dict[str, Any]]: ...
+```
+
+查看当前用户可用表，返回 `list[dict]`。每条记录包含 `schema`、`table_name`、`name_zh` 等元数据字段。
+
+### columns(table)
+
+```python
+def columns(self, table: str) -> list[dict[str, Any]]: ...
+```
+
+查看指定表的字段，`table` 格式必须是 `schema.table_name`。返回 `list[dict]`。
+
+### query(sql, *, vars=None, query_id=None)
+
+```python
+def query(
+    self,
+    sql: str,
+    *,
+    vars: Mapping[str, Any] | None = None,
+    query_id: str | None = None,
+) -> dict[str, Any]: ...
+```
+
+执行一次普通查询。
+
+| 参数 | 说明 |
+|---|---|
+| `sql` | 只读 SQL 语句 |
+| `vars` | `${变量名}` 参数化变量，支持字符串、数字、布尔、`None` 和数组 |
+| `query_id` | 可选查询 ID，用于取消和审计关联；不传时客户端不会自动生成 |
+
+返回紧凑结果字典，包含 `columns`、`column_types`、`rows`、`row_count`、`max_rows`、`truncated`。
+
+### query_stream(sql, *, vars=None, query_id=None)
+
+```python
+def query_stream(
+    self,
+    sql: str,
+    *,
+    vars: Mapping[str, Any] | None = None,
+    query_id: str | None = None,
+) -> Iterator[Any]: ...
+```
+
+执行流式查询，返回 NDJSON 记录迭代器。记录顺序为 meta 记录、数据数组、终止 `end` 或 `error` 记录。客户端会校验 meta、行宽和终止记录。
+
+| 参数 | 说明 |
+|---|---|
+| `sql` | 只读 SQL 语句 |
+| `vars` | `${变量名}` 参数化变量 |
+| `query_id` | 可选查询 ID；需要取消流时必须显式传入 |
+
+### cancel(query_id)
+
+```python
+def cancel(self, query_id: str) -> bool: ...
+```
+
+取消指定查询，返回是否成功取消。只能取消当前身份拥有的查询。
+
+### create_download(sql, *, file_format="csv", vars=None)
+
+```python
+def create_download(
+    self,
+    sql: str,
+    *,
+    file_format: str = "csv",
+    vars: Mapping[str, Any] | None = None,
+) -> dict[str, Any]: ...
+```
+
+创建服务端导出文件，返回 `download_url`、`row_count`、`file_size`、`expires_in` 等字段。`file_format` 支持 `csv`、`text` 和 `ndjson`。
+
+### download_file(url, output_path)
+
+```python
+def download_file(self, url: str, output_path: Path) -> None: ...
+```
+
+下载服务端生成的导出文件。`url` 必须来自 `create_download()` 返回值，且与 `base_url` 同源。该方法直接写入 `output_path`，不负责原子替换和重试。
+
+### close()
+
+```python
+def close(self) -> None: ...
+```
+
+关闭底层 HTTP 连接。推荐使用 `with WarehouseClient(...) as client:`，离开上下文时自动关闭。

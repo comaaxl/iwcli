@@ -27,6 +27,16 @@ class ProfileError(ValueError):
 class Profile:
     name: ProfileName
     base_url: str
+    proxy: str | None = None
+
+
+def validate_proxy_url(proxy_url: str) -> str:
+    cleaned = proxy_url.strip().rstrip("/")
+    if not cleaned:
+        raise ProfileError("proxy URL must not be empty")
+    if not cleaned.startswith(("http://", "https://")):
+        raise ProfileError("proxy URL must start with http:// or https://")
+    return cleaned
 
 
 class ProfilesConfig:
@@ -41,21 +51,22 @@ class ProfilesConfig:
         self.path = path or (Path(user_config_dir("intelli-warehouse-cli")) / "config.json")
 
     def get_base_url(self, profile: str) -> str | None:
-        self._ensure_known_profile(profile)
-        profiles = self._load().get("profiles")
-        if not isinstance(profiles, dict):
-            return None
-        entry = profiles.get(profile)
-        if entry is None:
-            return None
-        if not isinstance(entry, dict):
-            raise ProfileError(f"Invalid profile entry for {profile}: expected an object")
+        entry = self._get_entry(profile)
         base_url = entry.get("base_url")
         if base_url is None:
             return None
         if not isinstance(base_url, str) or not base_url.strip():
             raise ProfileError(f"Invalid base_url for profile {profile}")
         return base_url.strip()
+
+    def get_proxy(self, profile: str) -> str | None:
+        entry = self._get_entry(profile)
+        proxy = entry.get("proxy")
+        if proxy is None:
+            return None
+        if not isinstance(proxy, str) or not proxy.strip():
+            raise ProfileError(f"Invalid proxy for profile {profile}")
+        return validate_proxy_url(proxy)
 
     def set_base_url(self, profile: str, base_url: str) -> None:
         self._ensure_known_profile(profile)
@@ -69,13 +80,61 @@ class ProfilesConfig:
         profiles = data.get("profiles")
         if not isinstance(profiles, dict):
             profiles = {}
-        profiles[profile] = {"base_url": cleaned}
+        entry = profiles.get(profile)
+        if not isinstance(entry, dict):
+            entry = {}
+        entry["base_url"] = cleaned
+        profiles[profile] = entry
+        data["profiles"] = profiles
+        self._write(data)
+
+    def set_proxy(self, profile: str, proxy_url: str) -> None:
+        self._ensure_known_profile(profile)
+        cleaned = validate_proxy_url(proxy_url)
+        data = self._load()
+        profiles = data.get("profiles")
+        if not isinstance(profiles, dict):
+            profiles = {}
+        entry = profiles.get(profile)
+        if not isinstance(entry, dict):
+            entry = {}
+        entry["proxy"] = cleaned
+        profiles[profile] = entry
+        data["profiles"] = profiles
+        self._write(data)
+
+    def clear_proxy(self, profile: str) -> None:
+        self._ensure_known_profile(profile)
+        data = self._load()
+        profiles = data.get("profiles")
+        if not isinstance(profiles, dict):
+            return
+        entry = profiles.get(profile)
+        if not isinstance(entry, dict) or "proxy" not in entry:
+            return
+        entry.pop("proxy")
+        if entry:
+            profiles[profile] = entry
+        else:
+            profiles.pop(profile)
         data["profiles"] = profiles
         self._write(data)
 
     def _ensure_known_profile(self, profile: str) -> None:
         if profile not in _DEFAULT_BASE_URLS:
             raise ProfileError(f"Unknown profile: {profile}")
+
+    def _get_entry(self, profile: str) -> dict[str, Any]:
+        self._ensure_known_profile(profile)
+        profiles = self._load().get("profiles")
+        if not isinstance(profiles, dict):
+            return {}
+        entry = profiles.get(profile)
+        if entry is None:
+            return {}
+        if not isinstance(entry, dict):
+            raise ProfileError(f"Invalid profile entry for {profile}: expected an object")
+        return entry
 
     def _load(self) -> dict[str, Any]:
         try:
@@ -103,14 +162,17 @@ def resolve_profile(
     *,
     environ: Mapping[str, str],
     config_path: Path | None = None,
+    proxy_override: str | None = None,
+    no_proxy: bool = False,
 ) -> Profile:
     selected = name or environ.get("WAREHOUSE_PROFILE") or "dev"
     if selected not in _DEFAULT_BASE_URLS:
         raise ProfileError(f"Unknown profile: {selected}")
 
+    config = ProfilesConfig(config_path)
     base_url: str | None = environ.get("WAREHOUSE_BASE_URL", "").strip()
     if not base_url:
-        base_url = ProfilesConfig(config_path).get_base_url(selected)
+        base_url = config.get_base_url(selected)
     if not base_url:
         base_url = _DEFAULT_BASE_URLS[selected]
     if not base_url:
@@ -119,4 +181,12 @@ def resolve_profile(
             f"set it with `iwcli profile set {selected} https://你的服务地址`"
         )
 
-    return Profile(name=selected, base_url=base_url.rstrip("/"))
+    if no_proxy:
+        proxy = None
+    elif proxy_override is not None:
+        proxy = validate_proxy_url(proxy_override)
+    else:
+        proxy_env = environ.get("WAREHOUSE_PROXY", "").strip()
+        proxy = validate_proxy_url(proxy_env) if proxy_env else config.get_proxy(selected)
+
+    return Profile(name=selected, base_url=base_url.rstrip("/"), proxy=proxy)

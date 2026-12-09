@@ -89,6 +89,7 @@ class WarehouseClient:
         client_platform: str = detect_client_platform(),
         timeout: float | httpx.Timeout | None = None,
         download_timeout: float | httpx.Timeout | None = None,
+        proxy: str | None = None,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
@@ -106,12 +107,16 @@ class WarehouseClient:
                 **client_headers,
             },
             timeout=request_timeout,
+            trust_env=False,
+            proxy=proxy,
             transport=transport,
         )
         self._download_http = httpx.Client(
             base_url=self.base_url,
             headers=client_headers,
             timeout=download_request_timeout,
+            trust_env=False,
+            proxy=proxy,
             transport=transport,
         )
 

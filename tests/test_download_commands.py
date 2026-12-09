@@ -75,7 +75,7 @@ class Client:
 
 def _app(client: Client) -> typer.Typer:
     return create_app(
-        client_factory=lambda profile, api_key: client,
+        client_factory=lambda profile, api_key, proxy, no_proxy: client,
         credential_store_factory=lambda profile: Store(),
     )
 

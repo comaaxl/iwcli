@@ -56,6 +56,58 @@ def test_environment_variable_still_beats_config_file(tmp_path) -> None:
     assert selected.base_url == "http://env.example.com"
 
 
+def test_profile_proxy_resolution_priority(tmp_path) -> None:
+    config = ProfilesConfig(tmp_path / "config.json")
+    config.set_base_url("prod", "https://warehouse.example.com")
+    config.set_proxy("prod", "http://config-proxy.example.com:8080")
+
+    from_config = resolve_profile("prod", environ={}, config_path=config.path)
+    from_environment = resolve_profile(
+        "prod",
+        environ={"WAREHOUSE_PROXY": "http://env-proxy.example.com:8080"},
+        config_path=config.path,
+    )
+
+    assert from_config.proxy == "http://config-proxy.example.com:8080"
+    assert from_environment.proxy == "http://env-proxy.example.com:8080"
+
+    explicit = resolve_profile(
+        "prod",
+        environ={"WAREHOUSE_PROXY": "not-a-valid-url"},
+        config_path=config.path,
+        proxy_override="http://cli-proxy.example.com:8080",
+    )
+    direct = resolve_profile(
+        "prod",
+        environ={"WAREHOUSE_PROXY": "not-a-valid-url"},
+        config_path=config.path,
+        no_proxy=True,
+    )
+
+    assert explicit.proxy == "http://cli-proxy.example.com:8080"
+    assert direct.proxy is None
+
+    config.clear_proxy("prod")
+    assert resolve_profile("prod", environ={}, config_path=config.path).proxy is None
+
+
+def test_proxy_configuration_rejects_invalid_urls(tmp_path) -> None:
+    config = ProfilesConfig(tmp_path / "config.json")
+
+    with pytest.raises(ProfileError, match="http:// or https://"):
+        config.set_proxy("prod", "proxy.example.com:8080")
+
+    with pytest.raises(ProfileError, match="http:// or https://"):
+        resolve_profile(
+            "prod",
+            environ={
+                "WAREHOUSE_BASE_URL": "https://warehouse.example.com",
+                "WAREHOUSE_PROXY": "socks5://proxy.example.com:1080",
+            },
+            config_path=config.path,
+        )
+
+
 def test_set_base_url_rejects_unknown_profile_and_bad_url(tmp_path) -> None:
     config = ProfilesConfig(tmp_path / "config.json")
 

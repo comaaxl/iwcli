@@ -14,11 +14,24 @@ def test_profile_set_and_list_persist_to_config_file(tmp_path, monkeypatch) -> N
     app = create_app()
     runner = CliRunner()
 
-    set_result = runner.invoke(app, ["profile", "set", "prod", "https://warehouse.example.com"])
+    set_result = runner.invoke(
+        app,
+        ["profile", "set", "prod", "https://warehouse.example.com", "--proxy", "http://proxy.example.com:8080"],
+    )
     list_result = runner.invoke(app, ["profile", "list"])
+    clear_result = runner.invoke(
+        app,
+        ["profile", "set", "prod", "https://warehouse.example.com", "--no-proxy"],
+    )
+    direct_list_result = runner.invoke(app, ["profile", "list"])
 
     assert set_result.exit_code == 0
     assert "https://warehouse.example.com" in set_result.output
     assert list_result.exit_code == 0
     assert "prod\thttps://warehouse.example.com" in list_result.output
+    assert "proxy=http://proxy.example.com:8080" in list_result.output
     assert "test\t(unset)" in list_result.output
+    assert clear_result.exit_code == 0
+    assert config.get_proxy("prod") is None
+    assert direct_list_result.exit_code == 0
+    assert "prod\thttps://warehouse.example.com" in direct_list_result.output.splitlines()

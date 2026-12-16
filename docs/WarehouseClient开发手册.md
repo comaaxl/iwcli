@@ -23,13 +23,13 @@ python -m pip install "intelli-warehouse-cli @ git+https://github.com/comaaxl/iw
 ### 安装 wheel
 
 ```bash
-uv add /path/to/intelli_warehouse_cli-0.2.15-py3-none-any.whl
+uv add /path/to/intelli_warehouse_cli-0.2.16-py3-none-any.whl
 ```
 
 或使用 pip：
 
 ```bash
-python -m pip install /path/to/intelli_warehouse_cli-0.2.15-py3-none-any.whl
+python -m pip install /path/to/intelli_warehouse_cli-0.2.16-py3-none-any.whl
 ```
 
 ### 仓库内开发运行

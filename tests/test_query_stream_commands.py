@@ -242,3 +242,31 @@ def test_query_stream_permission_error_uses_governance_exit_code() -> None:
     assert result.exit_code == 4
     assert "table_not_allowed" in result.stderr
     assert "Traceback" not in result.stderr
+
+
+def test_query_stream_column_permission_denial_uses_governance_exit_code() -> None:
+    class DeniedClient(Client):
+        def query_stream(
+            self,
+            sql: str,
+            *,
+            vars: dict[str, Any] | None = None,
+            query_id: str | None = None,
+        ) -> Iterator[Any]:
+            raise ApiError(
+                status=400,
+                code="column_not_allowed",
+                detail="Query references columns that do not exist or are not authorized",
+                request_id="req-stream-denied",
+                retryable=False,
+            )
+            yield  # pragma: no cover
+
+    result = CliRunner().invoke(
+        _app(DeniedClient([])),
+        ["query", "stream", "--sql", "SELECT secret FROM hr.employees"],
+    )
+
+    assert result.exit_code == 4
+    assert "column_not_allowed" in result.stderr
+    assert "secret" not in result.stderr

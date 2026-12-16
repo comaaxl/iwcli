@@ -53,6 +53,26 @@ def test_client_converts_problem_response_to_stable_auth_error() -> None:
         ),
         (
             ApiError(
+                status=400,
+                code="column_not_allowed",
+                detail="Query references columns that do not exist or are not authorized",
+                request_id="req-col-1",
+                retryable=False,
+            ),
+            4,
+        ),
+        (
+            ApiError(
+                status=400,
+                code="column_star_positional_not_allowed",
+                detail="Queries with SELECT * on restricted tables must use explicit column names",
+                request_id="req-col-2",
+                retryable=False,
+            ),
+            4,
+        ),
+        (
+            ApiError(
                 status=503,
                 code="service_unavailable",
                 detail="try again",

@@ -215,6 +215,34 @@ def test_query_run_writes_api_errors_only_to_stderr() -> None:
     assert "sql_not_readonly" in result.stderr
 
 
+def test_query_run_column_permission_denial_uses_governance_exit_code() -> None:
+    class DeniedClient(Client):
+        def query(
+            self,
+            sql: str,
+            *,
+            vars: dict[str, Any] | None = None,
+            query_id: str | None = None,
+        ) -> dict[str, Any]:
+            raise ApiError(
+                status=400,
+                code="column_not_allowed",
+                detail="Query references columns that do not exist or are not authorized",
+                request_id="req-col-denied",
+                retryable=False,
+            )
+
+    result = CliRunner().invoke(
+        _app(DeniedClient()),
+        ["query", "run", "--sql", "SELECT secret FROM hr.employees"],
+    )
+
+    assert result.exit_code == 4
+    assert result.stdout == ""
+    assert "column_not_allowed" in result.stderr
+    assert "secret" not in result.stderr
+
+
 def test_query_run_cancels_generated_query_id_on_ctrl_c() -> None:
     class InterruptingClient(Client):
         def __init__(self) -> None:

@@ -220,3 +220,36 @@ def test_download_does_not_retry_side_effectful_export_creation(tmp_path: Path) 
 
     assert result.exit_code == 6
     assert client.attempts == 1
+
+
+def test_download_column_permission_denial_uses_governance_exit_code(tmp_path: Path) -> None:
+    class DeniedExportClient(Client):
+        def create_download(
+            self,
+            sql: str,
+            *,
+            file_format: str = "csv",
+            vars: dict[str, Any] | None = None,
+        ) -> dict[str, Any]:
+            raise ApiError(
+                status=400,
+                code="column_not_allowed",
+                detail="Query references columns that do not exist or are not authorized",
+                request_id="req-download-denied",
+                retryable=False,
+            )
+
+    result = CliRunner().invoke(
+        _app(DeniedExportClient()),
+        [
+            "download",
+            "--sql",
+            "SELECT secret FROM hr.employees",
+            "--output",
+            str(tmp_path / "result.csv"),
+        ],
+    )
+
+    assert result.exit_code == 4
+    assert "column_not_allowed" in result.stderr
+    assert "secret" not in result.stderr

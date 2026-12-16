@@ -65,6 +65,8 @@ _GOVERNANCE_CODES = {
     "sql_not_readonly",
     "sql_multiple_statements",
     "sql_parse_failed",
+    "column_not_allowed",
+    "column_star_positional_not_allowed",
 }
 
 

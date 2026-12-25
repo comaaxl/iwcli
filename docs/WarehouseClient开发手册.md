@@ -23,13 +23,13 @@ python -m pip install "intelli-warehouse-cli @ git+https://github.com/comaaxl/iw
 ### 安装 wheel
 
 ```bash
-uv add /path/to/intelli_warehouse_cli-0.2.16-py3-none-any.whl
+uv add /path/to/intelli_warehouse_cli-0.2.17-py3-none-any.whl
 ```
 
 或使用 pip：
 
 ```bash
-python -m pip install /path/to/intelli_warehouse_cli-0.2.16-py3-none-any.whl
+python -m pip install /path/to/intelli_warehouse_cli-0.2.17-py3-none-any.whl
 ```
 
 ### 仓库内开发运行
@@ -299,49 +299,55 @@ for record in records:
 
 ## 9. 下载文件
 
-下载分两步：
-
-1. `create_download()` 创建服务端导出；
-2. `download_file()` 把文件保存到本地。
+推荐使用单请求直通下载：
 
 ```python
 from pathlib import Path
 
-export = client.create_download(
+client.download_stream(
     "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 1000",
+    Path("bsc.csv"),
     file_format="csv",
 )
-
-print(export["row_count"])
-print(export["file_size"])
-print(export["expires_in"])
-
-output = Path("bsc.csv")
-client.download_file(export["download_url"], output)
 ```
 
 带参数导出：
 
 ```python
-export = client.create_download(
+client.download_stream(
     """
     SELECT *
     FROM dwa.ta_bsc_total_detail_d
     WHERE day_id = ${day_id}
     """,
+    Path("bsc.csv"),
     file_format="csv",
     vars={"day_id": 20261205},
 )
-
-client.download_file(export["download_url"], Path("bsc.csv"))
 ```
 
 注意：
 
 - `file_format` 支持 `csv`、`text` 和 `ndjson`；
-- `download_file()` 只允许访问与 `base_url` 同源的下载地址；
-- 下载 URL 由服务端返回，不要自己拼接；
-- 导出创建是单次请求，业务代码不要对这一步做自动重试。
+- `download_stream()` 只发起一次 `POST /api/v1/download/stream`，服务端不落盘；
+- 服务端按 gzip 增量压缩，`httpx` 自动解压后写入 `output_path`；
+- 下载超时使用构造函数的 `download_timeout`（默认 1200 秒）；
+- 需要原子写入时，先写同目录临时路径，成功后再原子替换目标文件。
+
+兼容的两请求接口仍然保留：
+
+```python
+ticket = client.create_download(
+    "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 1000",
+    file_format="csv",
+)
+print(ticket["status"])  # stream_ready
+print(ticket["row_count"], ticket["file_size"])  # 下载前均为 None
+client.download_file(ticket["download_url"], Path("bsc.csv"))
+```
+
+`create_download()` 只创建一次性流式票据，不预先生成文件；`download_file()`
+消费该票据并透明解压 gzip，`url` 必须与 `base_url` 同源。
 
 ## 10. 错误处理
 
@@ -428,7 +434,9 @@ JavaScript 和部分 JSON 处理器无法安全表示超过 2^53 的整数。字
 
 ### 下载失败可以重试吗？
 
-可以重试 `download_file()`。不要自动重试 `create_download()`，否则响应丢失后可能重复创建导出文件。
+`download_stream()` 重试会重新发起整个单请求，可能重新执行数据库查询；业务代码应在
+确认失败可重试且能接受重复查询时再重试。两请求兼容接口不要自动重试
+`create_download()`，否则可能生成多个未使用票据。
 
 ### 浏览器能访问，为什么客户端还要单独配置代理？
 
@@ -448,8 +456,9 @@ JavaScript 和部分 JSON 处理器无法安全表示超过 2^53 的整数。字
 | `query(sql, *, vars=None, query_id=None)` | `POST /api/v1/query` | `dict` |
 | `query_stream(sql, *, vars=None, query_id=None)` | `POST /api/v1/query/stream` | `Iterator[Any]` |
 | `cancel(query_id)` | `POST /api/v1/query/cancel` | `bool` |
-| `create_download(sql, *, file_format="csv", vars=None)` | `POST /api/v1/download` | `dict` |
-| `download_file(url, output_path)` | `GET /portal/download/{token}` | `None` |
+| `download_stream(sql, output_path, *, file_format="csv", vars=None)` | `POST /api/v1/download/stream` | `None` |
+| `create_download(sql, *, file_format="csv", vars=None)` | `POST /api/v1/download` | 一次性票据 `dict`（`status="stream_ready"`） |
+| `download_file(url, output_path)` | `GET /portal/download/{token}` | `None`（兼容票据/旧文件） |
 | `close()` | 无，关闭本地连接 | `None` |
 
 ### 构造函数
@@ -547,6 +556,23 @@ def cancel(self, query_id: str) -> bool: ...
 
 取消指定查询，返回是否成功取消。只能取消当前身份拥有的查询。
 
+### download_stream(sql, output_path, *, file_format="csv", vars=None)
+
+```python
+def download_stream(
+    self,
+    sql: str,
+    output_path: Path,
+    *,
+    file_format: str = "csv",
+    vars: Mapping[str, Any] | None = None,
+) -> None: ...
+```
+
+执行受治理的查询并把服务端直通流写入本地 `output_path`。服务端 gzip 会由 `httpx`
+自动解压；`file_format` 支持 `csv`、`text`、`ndjson`。该方法直接写入目标路径，
+不负责原子替换；CLI 使用临时文件 + 原子替换。
+
 ### create_download(sql, *, file_format="csv", vars=None)
 
 ```python
@@ -559,7 +585,9 @@ def create_download(
 ) -> dict[str, Any]: ...
 ```
 
-创建服务端导出文件，返回 `download_url`、`row_count`、`file_size`、`expires_in` 等字段。`file_format` 支持 `csv`、`text` 和 `ndjson`。
+创建一次性流式票据，返回 `status="stream_ready"`、`download_url`、`row_count=None`、
+`file_size=None`、`format`、`expires_in`、`message`。此调用不执行数据库导出、不落盘；
+真正的查询在随后 GET `download_url` 时执行。
 
 ### download_file(url, output_path)
 
@@ -567,7 +595,9 @@ def create_download(
 def download_file(self, url: str, output_path: Path) -> None: ...
 ```
 
-下载服务端生成的导出文件。`url` 必须来自 `create_download()` 返回值，且与 `base_url` 同源。该方法直接写入 `output_path`，不负责原子替换和重试。
+消费一次性票据（或兼容旧文件 token），把服务端流透明解压并写入 `output_path`。
+`url` 必须来自 `create_download()` 或服务端返回值，且与 `base_url` 同源。该方法
+直接写入 `output_path`，不负责原子替换和重试。
 
 ### close()
 

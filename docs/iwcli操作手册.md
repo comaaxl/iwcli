@@ -100,7 +100,7 @@ export WAREHOUSE_CLI_DOWNLOAD_TIMEOUT=1200
 ```
 
 `WAREHOUSE_CLI_TIMEOUT` 只影响普通 API 请求；`WAREHOUSE_CLI_DOWNLOAD_TIMEOUT`
-只影响 `iwcli download` 的文件下载请求。`query stream` 只要持续收到数据，
+只影响 `iwcli download` 的直通下载请求。`query stream` 只要持续收到数据，
 总时长可以超过读超时。
 
 ## 2. 安装和验证
@@ -133,7 +133,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 从发布包中找到 wheel 文件，例如：
 
 ```text
-intelli_warehouse_cli-0.2.16-py3-none-any.whl
+intelli_warehouse_cli-0.2.17-py3-none-any.whl
 ```
 
 wheel 是构建产物，仓库不提交 `dist/`。发布前在仓库根目录执行 `make build` 或
@@ -142,7 +142,7 @@ wheel 是构建产物，仓库不提交 `dist/`。发布前在仓库根目录执
 安装：
 
 ```bash
-uv tool install /path/to/intelli_warehouse_cli-0.2.16-py3-none-any.whl
+uv tool install /path/to/intelli_warehouse_cli-0.2.17-py3-none-any.whl
 ```
 
 验证：
@@ -553,10 +553,14 @@ NDJSON 记录顺序：
 
 ## 9. 下载文件：download
 
-`download` 会自动完成两步：
+`download` 通过单请求直通接口下载：
 
-1. 服务端按格式流式生成文件；
-2. CLI 用下载 token 把文件保存到本地。
+1. CLI 调用 `POST /api/v1/download/stream`，服务端从 PostgreSQL 直接流向 HTTP 响应；
+2. 服务端按客户端的 `Accept-Encoding` 增量 gzip，`httpx` 透明解压；
+3. CLI 先写本地临时文件，成功后原子替换目标路径，默认拒绝覆盖。
+
+数据不会在项目服务器留存文件；CSV 解压后带 UTF-8 BOM，TEXT 无 BOM，NDJSON 保留
+meta/行/end 记录。
 
 导出 CSV：
 
@@ -597,7 +601,7 @@ iwcli download \
   --output result.csv
 ```
 
-只重试下载阶段：
+显式重试整个直通下载请求：
 
 ```bash
 iwcli download \
@@ -607,7 +611,8 @@ iwcli download \
   --output contracts.csv
 ```
 
-导出创建是单次请求，`--retry` 不会重复创建导出，避免响应丢失后生成两份文件。
+`--retry` 会重新发起整个下载请求，因此在服务端可能重新执行数据库查询；仅在网络
+错误、429 或临时 5xx 时重试，认证、SQL 语法、白名单和权限错误不会重试。
 
 ## 10. 重试、补全和版本
 
@@ -726,7 +731,7 @@ iwcli tables --profile prod --proxy http://proxy.example.com:8080
 
 | 命令 | 作用 | 对应服务端接口 | 常用选项 |
 |---|---|---|---|
-| `iwcli download` | 服务端生成文件并下载 | `POST /api/v1/download` 创建导出，再 `GET /portal/download/{token}` 下载文件 | `--output`（必填）、`--sql`、`--file`、`--stdin`、`--format csv\|text\|ndjson`、`--var`、`--vars-file`、`--retry`、`--force`、`--profile`、`--proxy`、`--no-proxy` |
+| `iwcli download` | 单请求直通流下载（gzip 透明解压，本地原子写入） | `POST /api/v1/download/stream` | `--output`（必填）、`--sql`、`--file`、`--stdin`、`--format csv\|text\|ndjson`、`--var`、`--vars-file`、`--retry`、`--force`、`--profile`、`--proxy`、`--no-proxy` |
 
 ### Profile 与更新
 

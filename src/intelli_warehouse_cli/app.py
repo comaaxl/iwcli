@@ -81,6 +81,15 @@ class ClientLike(Protocol):
 
     def download_file(self, url: str, output_path: Path) -> None: ...
 
+    def download_stream(
+        self,
+        sql: str,
+        output_path: Path,
+        *,
+        file_format: str = "csv",
+        vars: dict[str, Any] | None = None,
+    ) -> None: ...
+
     def close(self) -> None: ...
 
 
@@ -434,10 +443,18 @@ def create_app(
         client = _authenticated_client(profile, proxy, no_proxy)
         try:
             try:
-                export = client.create_download(
-                    statement,
-                    file_format=file_format,
-                    vars=var_values or None,
+                atomic_download(
+                    output_path,
+                    force=force,
+                    writer=lambda temporary: run_with_retries(
+                        lambda: client.download_stream(
+                            statement,
+                            temporary,
+                            file_format=file_format,
+                            vars=var_values or None,
+                        ),
+                        retries=retries,
+                    ),
                 )
             except ValueError as exc:
                 raise typer.BadParameter(str(exc)) from exc
@@ -445,27 +462,11 @@ def create_app(
                 _report_api_error(exc)
             except (httpx.TransportError, TimeoutError, ConnectionError) as exc:
                 _report_expected_error(exc)
-            download_url = export.get("download_url")
-            if not isinstance(download_url, str) or not download_url:
-                typer.echo("Export response did not include a download URL", err=True)
-                raise typer.Exit(code=5)
-            try:
-                atomic_download(
-                    output_path,
-                    force=force,
-                    writer=lambda temporary: run_with_retries(
-                        lambda: client.download_file(download_url, temporary),
-                        retries=retries,
-                    ),
-                )
-            except ApiError as exc:
-                _report_api_error(exc)
-            except ValueError as exc:
-                _report_expected_error(exc)
-            except (httpx.TransportError, TimeoutError, ConnectionError) as exc:
-                _report_expected_error(exc)
             except (FileExistsError, OSError) as exc:
                 _report_file_error(exc)
+            except KeyboardInterrupt:
+                typer.echo("Download cancelled", err=True)
+                raise typer.Exit(code=130) from None
         finally:
             client.close()
 

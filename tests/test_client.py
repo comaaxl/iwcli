@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -290,6 +291,60 @@ def test_client_refuses_foreign_download_origin(tmp_path: Path) -> None:
         _client(handler).download_file("https://foreign.example/export", tmp_path / "result.csv")
 
     assert called is False
+
+
+def test_client_streams_download_in_one_request_and_decodes_gzip(tmp_path: Path) -> None:
+    output = tmp_path / "result.csv"
+    compressed = gzip.compress(b"\xef\xbb\xbfemployee_no\nE001\n")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert request.url == httpx.URL("http://warehouse.test/api/v1/download/stream")
+        assert request.headers["authorization"] == "Bearer api-key-1"
+        assert request.headers["x-warehouse-client-name"] == "iwcli"
+        assert json.loads(request.content) == {
+            "sql": "SELECT employee_no FROM hr.employees",
+            "file_format": "csv",
+            "vars": {"active": True},
+        }
+        return httpx.Response(
+            200,
+            headers={
+                "Content-Type": "text/csv; charset=utf-8",
+                "Content-Encoding": "gzip",
+            },
+            content=compressed,
+        )
+
+    _client(handler).download_stream(
+        "SELECT employee_no FROM hr.employees",
+        output,
+        file_format="csv",
+        vars={"active": True},
+    )
+
+    assert output.read_bytes() == b"\xef\xbb\xbfemployee_no\nE001\n"
+
+
+def test_client_stream_download_surfaces_api_error(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            400,
+            headers={"Content-Type": "application/problem+json"},
+            json={
+                "status": 400,
+                "code": "column_not_allowed",
+                "detail": "Query references unauthorized columns",
+                "request_id": "req-download",
+                "retryable": False,
+            },
+        )
+
+    with pytest.raises(ApiError) as exc_info:
+        _client(handler).download_stream("SELECT secret FROM hr.employees", tmp_path / "result.csv")
+
+    assert exc_info.value.code == "column_not_allowed"
+    assert exc_info.value.request_id == "req-download"
 
 
 def test_client_defaults_audit_metadata_to_package_and_platform() -> None:

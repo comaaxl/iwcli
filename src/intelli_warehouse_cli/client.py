@@ -95,6 +95,7 @@ class WarehouseClient:
         self.base_url = base_url.rstrip("/")
         request_timeout = default_request_timeout() if timeout is None else timeout
         download_request_timeout = default_download_timeout() if download_timeout is None else download_timeout
+        self._download_timeout = download_request_timeout
         client_headers = {
             "X-Warehouse-Client-Name": client_name,
             "X-Warehouse-Client-Version": client_version,
@@ -224,6 +225,31 @@ class WarehouseClient:
         with self._download_http.stream("GET", resolved_url) as response:
             if 300 <= response.status_code < 400:
                 raise ValueError("Download redirects are not allowed")
+            raise_for_status(response)
+            with output_path.open("wb") as output:
+                for chunk in response.iter_bytes():
+                    output.write(chunk)
+
+    def download_stream(
+        self,
+        sql: str,
+        output_path: Path,
+        *,
+        file_format: str = "csv",
+        vars: Mapping[str, Any] | None = None,
+    ) -> None:
+        """Run a governed query and stream the decoded export directly to disk."""
+        payload: dict[str, Any] = {"sql": sql, "file_format": file_format}
+        if vars is not None:
+            payload["vars"] = dict(vars)
+        with self._http.stream(
+            "POST",
+            "/api/v1/download/stream",
+            json=payload,
+            timeout=self._download_timeout,
+        ) as response:
+            if response.status_code >= 400:
+                response.read()
             raise_for_status(response)
             with output_path.open("wb") as output:
                 for chunk in response.iter_bytes():

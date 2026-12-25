@@ -71,7 +71,8 @@ iwcli download --sql "SELECT * FROM dwa.orders" --output orders.csv --profile te
 
 使用 `--var name=value` 或 `--vars-file vars.json` 传入 `${name}` 参数。
 输出文件先写临时文件，成功后原子改名；默认拒绝覆盖，需 `--force` 才覆盖。
-`download --retry` 只重试 token 下载，不重试导出创建，避免响应丢失后重复创建导出。
+`download` 通过单请求直通接口接收 gzip 压缩流，由 `httpx` 透明解压后写入本地；
+`download --retry` 会重新发起整个单请求，因此可能重新执行数据库查询。
 
 ## 安全
 

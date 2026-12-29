@@ -362,3 +362,22 @@ def test_client_defaults_audit_metadata_to_package_and_platform() -> None:
         assert client.tables() == []
     finally:
         client.close()
+
+
+def test_client_sends_operator_audit_headers() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["x-warehouse-operator-no"] == "E009"
+        assert request.headers["x-warehouse-operator-name"] == "%E5%BC%A0%E4%B8%89"
+        return httpx.Response(200, json={"tables": []})
+
+    client = WarehouseClient(
+        base_url="http://warehouse.test",
+        api_key="api-key-1",
+        operator_no="E009",
+        operator_name="张三",
+        transport=httpx.MockTransport(handler),
+    )
+    try:
+        assert client.tables() == []
+    finally:
+        client.close()

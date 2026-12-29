@@ -81,7 +81,7 @@ class FakeClient:
 
 def _app(store: FakeStore, client: FakeClient) -> typer.Typer:
     return create_app(
-        client_factory=lambda profile, api_key, proxy, no_proxy: client,
+        client_factory=lambda *args: client,
         credential_store_factory=lambda profile: store,
     )
 

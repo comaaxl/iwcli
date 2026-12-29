@@ -87,6 +87,8 @@ class WarehouseClient:
         client_name: str = "iwcli",
         client_version: str = __version__,
         client_platform: str = detect_client_platform(),
+        operator_no: str | None = None,
+        operator_name: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         download_timeout: float | httpx.Timeout | None = None,
         proxy: str | None = None,
@@ -101,6 +103,10 @@ class WarehouseClient:
             "X-Warehouse-Client-Version": client_version,
             "X-Warehouse-Client-Platform": client_platform,
         }
+        if operator_no is not None:
+            client_headers["X-Warehouse-Operator-No"] = quote(operator_no, safe="")
+        if operator_name is not None:
+            client_headers["X-Warehouse-Operator-Name"] = quote(operator_name, safe="")
         self._http = httpx.Client(
             base_url=self.base_url,
             headers={

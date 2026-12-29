@@ -76,7 +76,7 @@ class Client:
 
 def _app(client: Client) -> typer.Typer:
     return create_app(
-        client_factory=lambda profile, api_key, proxy, no_proxy: client,
+        client_factory=lambda *args: client,
         credential_store_factory=lambda profile: Store(),
     )
 
@@ -147,7 +147,7 @@ def test_columns_command_writes_json_to_file(tmp_path) -> None:
 
 
 def test_profile_error_maps_to_usage_exit_code() -> None:
-    def fail_client(profile: str, api_key: str, proxy: str | None, no_proxy: bool) -> Client:
+    def fail_client(*args: object) -> Client:
         raise ProfileError("WAREHOUSE_BASE_URL is required")
 
     app = create_app(
@@ -164,8 +164,8 @@ def test_profile_error_maps_to_usage_exit_code() -> None:
 def test_proxy_options_are_passed_to_client_factory() -> None:
     captured: dict[str, object] = {}
 
-    def capture_client(profile: str, api_key: str, proxy: str | None, no_proxy: bool) -> Client:
-        captured.update(proxy=proxy, no_proxy=no_proxy)
+    def capture_client(*args: object) -> Client:
+        captured.update(proxy=args[2], no_proxy=args[3])
         return Client()
 
     app = create_app(
@@ -179,9 +179,30 @@ def test_proxy_options_are_passed_to_client_factory() -> None:
     assert captured == {"proxy": "http://proxy.example.com:8080", "no_proxy": False}
 
 
+def test_operator_options_are_passed_to_client_factory() -> None:
+    captured: dict[str, object] = {}
+
+    def capture_client(*args: object) -> Client:
+        captured.update(operator_no=args[4], operator_name=args[5])
+        return Client()
+
+    app = create_app(
+        client_factory=capture_client,
+        credential_store_factory=lambda profile: Store(),
+    )
+
+    result = CliRunner().invoke(
+        app,
+        ["tables", "--operator-no", "E009", "--operator-name", "张三"],
+    )
+
+    assert result.exit_code == 0
+    assert captured == {"operator_no": "E009", "operator_name": "张三"}
+
+
 def test_proxy_and_no_proxy_are_mutually_exclusive() -> None:
     app = create_app(
-        client_factory=lambda profile, api_key, proxy, no_proxy: Client(),
+        client_factory=lambda *args: Client(),
         credential_store_factory=lambda profile: Store(),
     )
 

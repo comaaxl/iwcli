@@ -94,9 +94,17 @@ class ClientLike(Protocol):
 
 
 StoreFactory = Callable[[str], StoreLike]
-ClientFactory = Callable[[str, str, str | None, bool], ClientLike]
+ClientFactory = Callable[..., ClientLike]
 ProxyOption = Annotated[str | None, typer.Option("--proxy", help="Use an explicit HTTP proxy for Warehouse requests")]
 NoProxyOption = Annotated[bool, typer.Option("--no-proxy", help="Ignore profile and environment proxy settings")]
+OperatorNoOption = Annotated[
+    str | None,
+    typer.Option("--operator-no", help="Operator employee number sent to Warehouse for audit"),
+]
+OperatorNameOption = Annotated[
+    str | None,
+    typer.Option("--operator-name", help="Operator display name sent to Warehouse for audit"),
+]
 
 
 def create_app(
@@ -171,14 +179,27 @@ def create_app(
             except ProfileError as exc:
                 raise typer.BadParameter(str(exc)) from exc
 
-    def _authenticated_client(profile: str, proxy: str | None, no_proxy: bool) -> ClientLike:
+    def _authenticated_client(
+        profile: str,
+        proxy: str | None,
+        no_proxy: bool,
+        operator_no: str | None = None,
+        operator_name: str | None = None,
+    ) -> ClientLike:
         _validate_proxy_options(proxy, no_proxy)
         credential = store_factory(profile).resolve()
         if credential is None:
             typer.echo(f"Not authenticated for profile {profile}", err=True)
             raise typer.Exit(code=3)
         try:
-            return client_builder(profile, credential.api_key, proxy, no_proxy)
+            return client_builder(
+                profile,
+                credential.api_key,
+                proxy,
+                no_proxy,
+                operator_no,
+                operator_name,
+            )
         except ProfileError as exc:
             _report_expected_error(exc)
 
@@ -188,6 +209,8 @@ def create_app(
         stdin: Annotated[bool, typer.Option("--stdin")] = False,
         proxy: ProxyOption = None,
         no_proxy: NoProxyOption = False,
+        operator_no: OperatorNoOption = None,
+        operator_name: OperatorNameOption = None,
     ) -> None:
         _validate_proxy_options(proxy, no_proxy)
         api_key = sys.stdin.readline().strip() if stdin else typer.prompt("API key", hide_input=True)
@@ -195,7 +218,14 @@ def create_app(
             raise typer.BadParameter("API key must not be empty")
 
         try:
-            client = client_builder(profile, api_key, proxy, no_proxy)
+            client = client_builder(
+                profile,
+                api_key,
+                proxy,
+                no_proxy,
+                operator_no,
+                operator_name,
+            )
         except ProfileError as exc:
             _report_expected_error(exc)
         try:
@@ -236,8 +266,10 @@ def create_app(
         force: Annotated[bool, typer.Option("--force")] = False,
         proxy: ProxyOption = None,
         no_proxy: NoProxyOption = False,
+        operator_no: OperatorNoOption = None,
+        operator_name: OperatorNameOption = None,
     ) -> None:
-        client = _authenticated_client(profile, proxy, no_proxy)
+        client = _authenticated_client(profile, proxy, no_proxy, operator_no, operator_name)
         try:
             try:
                 tables = client.tables()
@@ -271,8 +303,10 @@ def create_app(
         force: Annotated[bool, typer.Option("--force")] = False,
         proxy: ProxyOption = None,
         no_proxy: NoProxyOption = False,
+        operator_no: OperatorNoOption = None,
+        operator_name: OperatorNameOption = None,
     ) -> None:
-        client = _authenticated_client(profile, proxy, no_proxy)
+        client = _authenticated_client(profile, proxy, no_proxy, operator_no, operator_name)
         try:
             try:
                 columns = client.columns(table)
@@ -312,6 +346,8 @@ def create_app(
         profile: Annotated[str, typer.Option("--profile")] = "dev",
         proxy: ProxyOption = None,
         no_proxy: NoProxyOption = False,
+        operator_no: OperatorNoOption = None,
+        operator_name: OperatorNameOption = None,
     ) -> None:
         statement = _read_sql(sql=sql, sql_file=sql_file, use_stdin=use_stdin)
         try:
@@ -320,7 +356,7 @@ def create_app(
             raise typer.BadParameter(str(exc)) from exc
 
         selected_format = _validate_output_format(output_format)
-        client = _authenticated_client(profile, proxy, no_proxy)
+        client = _authenticated_client(profile, proxy, no_proxy, operator_no, operator_name)
         effective_query_id = query_id or new_query_id()
         try:
             try:
@@ -374,6 +410,8 @@ def create_app(
         profile: Annotated[str, typer.Option("--profile")] = "dev",
         proxy: ProxyOption = None,
         no_proxy: NoProxyOption = False,
+        operator_no: OperatorNoOption = None,
+        operator_name: OperatorNameOption = None,
     ) -> None:
         statement = _read_sql(sql=sql, sql_file=sql_file, use_stdin=use_stdin)
         try:
@@ -384,7 +422,7 @@ def create_app(
         if output_path is not None and output_path.exists() and not force:
             _report_file_error(FileExistsError(f"Output file already exists: {output_path}"))
 
-        client = _authenticated_client(profile, proxy, no_proxy)
+        client = _authenticated_client(profile, proxy, no_proxy, operator_no, operator_name)
         effective_query_id = query_id or new_query_id()
         try:
             try:
@@ -429,6 +467,8 @@ def create_app(
         profile: Annotated[str, typer.Option("--profile")] = "dev",
         proxy: ProxyOption = None,
         no_proxy: NoProxyOption = False,
+        operator_no: OperatorNoOption = None,
+        operator_name: OperatorNameOption = None,
     ) -> None:
         statement = _read_sql(sql=sql, sql_file=sql_file, use_stdin=use_stdin)
         try:
@@ -440,7 +480,7 @@ def create_app(
         if output_path.exists() and not force:
             _report_file_error(FileExistsError(f"Output file already exists: {output_path}"))
 
-        client = _authenticated_client(profile, proxy, no_proxy)
+        client = _authenticated_client(profile, proxy, no_proxy, operator_no, operator_name)
         try:
             try:
                 atomic_download(
@@ -547,7 +587,14 @@ def create_app(
     return app
 
 
-def _build_client(profile_name: str, api_key: str, proxy: str | None, no_proxy: bool) -> WarehouseClient:
+def _build_client(
+    profile_name: str,
+    api_key: str,
+    proxy: str | None,
+    no_proxy: bool,
+    operator_no: str | None = None,
+    operator_name: str | None = None,
+) -> WarehouseClient:
     profile = resolve_profile(
         profile_name,
         environ=os.environ,
@@ -559,6 +606,8 @@ def _build_client(profile_name: str, api_key: str, proxy: str | None, no_proxy: 
         api_key=api_key,
         client_version=__version__,
         client_platform=detect_client_platform(),
+        operator_no=operator_no,
+        operator_name=operator_name,
         proxy=profile.proxy,
     )
 

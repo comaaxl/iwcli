@@ -82,6 +82,8 @@ WarehouseClient(
     client_name="my-app",
     client_version="1.0.0",
     client_platform="my-platform",
+    operator_no=None,
+    operator_name=None,
     timeout=None,
     download_timeout=None,
     proxy=None,
@@ -95,6 +97,8 @@ WarehouseClient(
 | `client_name` | 审计中的应用名，建议每个应用固定一个 |
 | `client_version` | 调用方版本，便于审计追踪 |
 | `client_platform` | 调用方平台，默认自动识别 |
+| `operator_no` | 实际操作者工号；真人账号可不传，虚拟账号必传 |
+| `operator_name` | 实际操作者姓名，可选，仅用于审计展示 |
 | `timeout` | 普通 API 请求超时；传 `None` 时使用环境变量/默认值 |
 | `download_timeout` | 下载请求超时；传 `None` 时使用环境变量/默认值 |
 | `proxy` | 可选显式 HTTP 代理；`None` 表示直连 |
@@ -114,6 +118,19 @@ export WAREHOUSE_CLI_DOWNLOAD_TIMEOUT=1200
 ```
 
 `client_name`、`client_version` 和 `client_platform` 会进入服务端审计 details，方便区分不同调用方。
+
+`operator_no` 和 `operator_name` 会作为 `X-Warehouse-Operator-No` /
+`X-Warehouse-Operator-Name` 发送给服务端，进入审计事件的
+`operator_no` / `operator_name` 字段。它们不是身份认证，只用于审计记录。
+
+非 ASCII 的 `operator_name` 会被客户端自动百分号编码，服务端解码后仍按原始姓名落审计。
+
+规则：
+
+- 真人账号可以不传 `operator_no`，服务端会默认记账号本人；
+- 虚拟账号必须传 `operator_no`，否则请求会被拒绝；
+- `operator_name` 可选，只用于审计展示；
+- `client_name` 表示调用方应用，`operator_no` 表示实际操作者，两者不要混用。
 
 ### 代理策略
 
@@ -471,6 +488,8 @@ WarehouseClient(
     client_name: str = "iwcli",
     client_version: str = __version__,
     client_platform: str = detect_client_platform(),
+    operator_no: str | None = None,
+    operator_name: str | None = None,
     timeout: float | httpx.Timeout | None = None,
     download_timeout: float | httpx.Timeout | None = None,
     proxy: str | None = None,
@@ -485,6 +504,8 @@ WarehouseClient(
 | `client_name` | 审计中的应用名，默认 `iwcli` |
 | `client_version` | 调用方版本，默认使用当前包版本 |
 | `client_platform` | 调用方平台，默认自动识别 |
+| `operator_no` | 实际操作者工号；真人账号可不传，虚拟账号必传 |
+| `operator_name` | 实际操作者姓名，可选，仅用于审计展示 |
 | `timeout` | 普通 API 请求超时；`None` 时使用默认值或环境变量 |
 | `download_timeout` | 下载请求超时；`None` 时使用默认值或环境变量 |
 | `proxy` | 显式 HTTP 代理；`None` 时直连，默认不读取系统或环境代理 |

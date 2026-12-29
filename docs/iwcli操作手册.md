@@ -709,7 +709,7 @@ iwcli tables --profile prod --proxy http://proxy.example.com:8080
 
 | 命令 | 作用 | 对应服务端接口 | 常用选项 |
 |---|---|---|---|
-| `iwcli auth login` | 登录并保存 API Key | `GET /api/v1/tables`（仅用于验证 Key） | `--profile`、`--stdin`、`--proxy`、`--no-proxy` |
+| `iwcli auth login` | 登录并保存 API Key | `GET /api/v1/tables`（仅用于验证 Key） | `--profile`、`--stdin`、`--proxy`、`--no-proxy`、`--operator-no`、`--operator-name` |
 | `iwcli auth status` | 查看当前凭据来源 | 无，仅读取本地凭据 | `--profile` |
 | `iwcli auth logout` | 删除指定 profile 凭据 | 无，仅删除本地凭据 | `--profile` |
 
@@ -717,21 +717,41 @@ iwcli tables --profile prod --proxy http://proxy.example.com:8080
 
 | 命令 | 作用 | 对应服务端接口 | 常用选项 |
 |---|---|---|---|
-| `iwcli tables` | 查看可用表 | `GET /api/v1/tables` | `--profile`、`--format json\|table`、`--output`、`--force`、`--proxy`、`--no-proxy` |
+| `iwcli tables` | 查看可用表 | `GET /api/v1/tables` | `--profile`、`--format json\|table`、`--output`、`--force`、`--proxy`、`--no-proxy`、`--operator-no`、`--operator-name` |
 | `iwcli columns <table>` | 查看表字段 | `GET /api/v1/tables/{schema}.{table}/columns` | 同上 |
 
 ### 查询
 
 | 命令 | 作用 | 对应服务端接口 | 常用选项 |
 |---|---|---|---|
-| `iwcli query run` | 执行一次查询 | `POST /api/v1/query` | `--sql`、`--file`、`--stdin`、`--format json\|ndjson\|csv\|table`、`--var`、`--vars-file`、`--query-id`、`--retry`、`--output`、`--force`、`--profile`、`--proxy`、`--no-proxy` |
-| `iwcli query stream` | 流式查询大结果集 | `POST /api/v1/query/stream`；Ctrl-C 时 `POST /api/v1/query/cancel` | `--sql`、`--file`、`--stdin`、`--var`、`--vars-file`、`--query-id`、`--output`、`--force`、`--profile`、`--proxy`、`--no-proxy` |
+| `iwcli query run` | 执行一次查询 | `POST /api/v1/query` | `--sql`、`--file`、`--stdin`、`--format json\|ndjson\|csv\|table`、`--var`、`--vars-file`、`--query-id`、`--retry`、`--output`、`--force`、`--profile`、`--proxy`、`--no-proxy`、`--operator-no`、`--operator-name` |
+| `iwcli query stream` | 流式查询大结果集 | `POST /api/v1/query/stream`；Ctrl-C 时 `POST /api/v1/query/cancel` | `--sql`、`--file`、`--stdin`、`--var`、`--vars-file`、`--query-id`、`--output`、`--force`、`--profile`、`--proxy`、`--no-proxy`、`--operator-no`、`--operator-name` |
 
 ### 下载
 
 | 命令 | 作用 | 对应服务端接口 | 常用选项 |
 |---|---|---|---|
-| `iwcli download` | 单请求直通流下载（gzip 透明解压，本地原子写入） | `POST /api/v1/download/stream` | `--output`（必填）、`--sql`、`--file`、`--stdin`、`--format csv\|text\|ndjson`、`--var`、`--vars-file`、`--retry`、`--force`、`--profile`、`--proxy`、`--no-proxy` |
+| `iwcli download` | 单请求直通流下载（gzip 透明解压，本地原子写入） | `POST /api/v1/download/stream` | `--output`（必填）、`--sql`、`--file`、`--stdin`、`--format csv\|text\|ndjson`、`--var`、`--vars-file`、`--retry`、`--force`、`--profile`、`--proxy`、`--no-proxy`、`--operator-no`、`--operator-name` |
+
+### 虚拟账号操作者
+
+`iwcli` 支持为请求附带实际操作者信息：
+
+```bash
+iwcli query run --profile prod \
+  --operator-no E009 \
+  --operator-name 张三 \
+  --sql "SELECT 1"
+```
+
+规则：
+
+- 真人账号可以不传 `--operator-no`，服务端会默认记录账号本人；
+- 虚拟账号必须传 `--operator-no`，否则请求会被拒绝；
+- `--operator-name` 可选，仅用于审计展示；
+- `--operator-no` 表示实际操作者，不是 `client_name` 那种调用方应用名。
+
+`--operator-name` 支持中文；CLI 会自动做传输编码，服务端仍按原始姓名记录审计。
 
 ### Profile 与更新
 

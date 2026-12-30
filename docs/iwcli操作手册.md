@@ -56,21 +56,21 @@ export WAREHOUSE_BASE_URL="https://你的生产地址"
 需要显式经过代理时，可以为单个 profile 保存一个 HTTP 代理：
 
 ```bash
-iwcli profile set prod https://你的生产地址 --proxy http://proxy.example.com:8080
+iwcli profile set https://你的生产地址 --proxy http://proxy.example.com:8080
 iwcli profile list
 ```
 
 恢复默认直连：
 
 ```bash
-iwcli profile set prod https://你的生产地址 --no-proxy
+iwcli profile set https://你的生产地址 --no-proxy
 ```
 
 也可以只对一次命令使用代理，或强制直连：
 
 ```bash
-iwcli tables --profile prod --proxy http://proxy.example.com:8080
-iwcli query run --profile prod --no-proxy --sql "SELECT 1"
+iwcli tables --proxy http://proxy.example.com:8080
+iwcli query run --no-proxy --sql "SELECT 1"
 ```
 
 Warehouse 请求的代理优先级从高到低为：
@@ -86,7 +86,7 @@ Warehouse 请求的代理优先级从高到低为：
 
 ```bash
 export WAREHOUSE_PROXY="http://proxy.example.com:8080"
-iwcli tables --profile prod
+iwcli tables
 unset WAREHOUSE_PROXY
 ```
 
@@ -183,10 +183,10 @@ uv run iwcli --version
 
 ## 3. 五分钟完成第一次查询
 
-### 第一步：登录测试环境
+### 第一步：登录默认 prod 环境
 
 ```bash
-iwcli auth login --profile prod
+iwcli auth login
 ```
 
 系统会提示输入 API Key。输入时不会回显，粘贴后按回车。
@@ -194,7 +194,7 @@ iwcli auth login --profile prod
 ### 第二步：确认登录状态
 
 ```bash
-iwcli auth status --profile prod
+iwcli auth status
 ```
 
 正常输出类似：
@@ -206,20 +206,19 @@ Authenticated for profile prod via keyring
 ### 第三步：查看可用表
 
 ```bash
-iwcli tables --profile prod
+iwcli tables
 ```
 
 如果安装了 `jq`，只看表名和中文名：
 
 ```bash
-iwcli tables --profile prod | jq -r '.[] | "\(.schema).\(.table_name) \(.name_zh)"'
+iwcli tables | jq -r '.[] | "\(.schema).\(.table_name) \(.name_zh)"'
 ```
 
 ### 第四步：执行第一条查询
 
 ```bash
 iwcli query run \
-  --profile prod \
   --format table \
   --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 100"
 ```
@@ -229,7 +228,7 @@ iwcli query run \
 ### 第五步：退出登录
 
 ```bash
-iwcli auth logout --profile prod
+iwcli auth logout
 ```
 
 ## 4. 登录、状态和退出
@@ -239,25 +238,25 @@ iwcli auth logout --profile prod
 交互式输入 Key：
 
 ```bash
-iwcli auth login --profile prod
+iwcli auth login
 ```
 
 如果该环境需要显式代理：
 
 ```bash
-iwcli auth login --profile prod --proxy http://proxy.example.com:8080
+iwcli auth login --proxy http://proxy.example.com:8080
 ```
 
 脚本中从环境变量读取 Key：
 
 ```bash
-printf '%s\n' "$WAREHOUSE_API_KEY" | iwcli auth login --profile prod --stdin
+printf '%s\n' "$WAREHOUSE_API_KEY" | iwcli auth login --stdin
 ```
 
 ### 查看状态
 
 ```bash
-iwcli auth status --profile prod
+iwcli auth status
 ```
 
 输出只显示凭据来源，不会显示 Key 原文。
@@ -265,10 +264,10 @@ iwcli auth status --profile prod
 ### 退出
 
 ```bash
-iwcli auth logout --profile prod
+iwcli auth logout
 ```
 
-每个 profile 都各自保存一份 API Key，互不共享。`--profile prod` 的退出只会删除 `prod` 的凭据，`dev` 和 `prod` 如果登录过会保持登录状态不变。
+每个 profile 都各自保存一份 API Key，互不共享。`prod` 的退出只会删除 `prod` 的凭据，`dev` 和 `test` 如果登录过会保持登录状态不变。
 
 ### 免登录方式
 
@@ -290,7 +289,7 @@ iwcli tables
 ### 查看所有可用表
 
 ```bash
-iwcli tables --profile prod
+iwcli tables
 ```
 
 输出是 JSON 数组，每项包含表名、中文名、描述、主题域和示例 SQL 等字段。
@@ -298,14 +297,14 @@ iwcli tables --profile prod
 终端里想看人类友好的表格：
 
 ```bash
-iwcli tables --profile prod --format table
+iwcli tables --format table
 ```
 
 导出到文件：
 
 ```bash
-iwcli tables --profile prod --format json --output tables.json
-iwcli tables --profile prod --format table --output tables.txt
+iwcli tables --format json --output tables.json
+iwcli tables --format table --output tables.txt
 ```
 
 `tables` 默认始终输出 `json`，方便脚本解析；只有显式传 `--format table` 时才显示表格。目标文件已存在时同样需要 `--force` 才能覆盖。
@@ -313,26 +312,26 @@ iwcli tables --profile prod --format table --output tables.txt
 查看第一张表摘要：
 
 ```bash
-iwcli tables --profile prod | jq '.[0]'
+iwcli tables | jq '.[0]'
 ```
 
 ### 查看某张表的字段
 
 ```bash
-iwcli columns dwa.ta_bsc_total_detail_d --profile prod
+iwcli columns dwa.ta_bsc_total_detail_d
 ```
 
 终端里想看人类友好的字段表：
 
 ```bash
-iwcli columns dwa.ta_bsc_total_detail_d --profile prod --format table
+iwcli columns dwa.ta_bsc_total_detail_d --format table
 ```
 
 导出到文件：
 
 ```bash
-iwcli columns dwa.ta_bsc_total_detail_d --profile prod --format json --output columns.json
-iwcli columns dwa.ta_bsc_total_detail_d --profile prod --format table --output columns.txt
+iwcli columns dwa.ta_bsc_total_detail_d --format json --output columns.json
+iwcli columns dwa.ta_bsc_total_detail_d --format table --output columns.txt
 ```
 
 和 `tables` 一样，默认输出 JSON；只有显式传 `--format table` 才显示表格。
@@ -340,7 +339,7 @@ iwcli columns dwa.ta_bsc_total_detail_d --profile prod --format table --output c
 查看前三个字段：
 
 ```bash
-iwcli columns dwa.ta_bsc_total_detail_d --profile prod | jq '.[0:3]'
+iwcli columns dwa.ta_bsc_total_detail_d | jq '.[0:3]'
 ```
 
 输出包含字段名、类型、中文注释、是否可空、是否分区字段等信息。
@@ -350,7 +349,7 @@ iwcli columns dwa.ta_bsc_total_detail_d --profile prod | jq '.[0:3]'
 ### 基本命令
 
 ```bash
-iwcli query run --profile prod --sql "SELECT 1 AS value"
+iwcli query run --sql "SELECT 1 AS value"
 ```
 
 ### 指定输出格式
@@ -358,10 +357,10 @@ iwcli query run --profile prod --sql "SELECT 1 AS value"
 支持四种格式：
 
 ```bash
-iwcli query run --profile prod --format table --sql "SELECT 1 AS value"
-iwcli query run --profile prod --format json --sql "SELECT 1 AS value"
-iwcli query run --profile prod --format ndjson --sql "SELECT 1 AS value"
-iwcli query run --profile prod --format csv --sql "SELECT 1 AS value"
+iwcli query run --format table --sql "SELECT 1 AS value"
+iwcli query run --format json --sql "SELECT 1 AS value"
+iwcli query run --format ndjson --sql "SELECT 1 AS value"
+iwcli query run --format csv --sql "SELECT 1 AS value"
 ```
 
 规则：
@@ -378,7 +377,6 @@ iwcli query run --profile prod --format csv --sql "SELECT 1 AS value"
 
 ```bash
 iwcli query run \
-  --profile prod \
   --format table \
   --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 100"
 ```
@@ -404,7 +402,6 @@ ORDER BY platform, indicator_name;
 
 ```bash
 iwcli query run \
-  --profile prod \
   --file query.sql \
   --var day_id=20261205
 ```
@@ -412,7 +409,7 @@ iwcli query run \
 ### 从标准输入查询
 
 ```bash
-cat query.sql | iwcli query run --stdin --profile prod
+cat query.sql | iwcli query run --stdin
 ```
 
 ### 保存到文件
@@ -421,7 +418,6 @@ cat query.sql | iwcli query run --stdin --profile prod
 
 ```bash
 iwcli query run \
-  --profile prod \
   --format csv \
   --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 1000" \
   --output bsc.csv
@@ -435,7 +431,6 @@ CSV 默认会把文本字段写成带引号的文本，像 `exp_serial_number`�
 
 ```bash
 iwcli query run \
-  --profile prod \
   --format json \
   --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 1000" \
   --output bsc.json
@@ -445,7 +440,6 @@ iwcli query run \
 
 ```bash
 iwcli query run \
-  --profile prod \
   --format csv \
   --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 1000" \
   --output bsc.csv \
@@ -460,7 +454,6 @@ SQL 中使用 `${变量名}`，命令行传值。后端会用 psycopg 参数绑�
 
 ```bash
 iwcli query run \
-  --profile prod \
   --file query.sql \
   --var day_id=20261205
 ```
@@ -469,7 +462,6 @@ iwcli query run \
 
 ```bash
 iwcli query run \
-  --profile prod \
   --file query.sql \
   --var day_id=20261205 \
   --var platform=数智化部
@@ -491,7 +483,6 @@ iwcli query run \
 
 ```bash
 iwcli query run \
-  --profile prod \
   --file query.sql \
   --vars-file vars.json
 ```
@@ -510,7 +501,6 @@ iwcli query run \
 
 ```bash
 iwcli query stream \
-  --profile prod \
   --sql "SELECT * FROM dwt.tt_hrm_perf_kpi_detail_d LIMIT 100000"
 ```
 
@@ -518,7 +508,6 @@ iwcli query stream \
 
 ```bash
 iwcli query stream \
-  --profile prod \
   --sql "SELECT * FROM dwt.tt_hrm_perf_kpi_detail_d LIMIT 100000" \
   --output kpi.ndjson
 ```
@@ -527,7 +516,6 @@ iwcli query stream \
 
 ```bash
 iwcli query stream \
-  --profile prod \
   --query-id my-kpi-query-001 \
   --sql "SELECT * FROM dwt.tt_hrm_perf_kpi_detail_d LIMIT 100000" \
   --output kpi.ndjson
@@ -569,7 +557,6 @@ meta/行/end 记录。
 
 ```bash
 iwcli download \
-  --profile prod \
   --sql "SELECT * FROM dwt.tt_sales_order_contract_d where day_id=20261208 LIMIT 1000" \
   --output contracts.csv
 ```
@@ -578,7 +565,6 @@ iwcli download \
 
 ```bash
 iwcli download \
-  --profile prod \
   --format text \
   --sql "SELECT * FROM dwt.tt_sales_order_contract_d where day_id=20261208 LIMIT 1000" \
   --output contracts.txt
@@ -588,7 +574,6 @@ iwcli download \
 
 ```bash
 iwcli download \
-  --profile prod \
   --format ndjson \
   --sql "SELECT * FROM dwt.tt_sales_order_contract_d where day_id=20261208 LIMIT 1000" \
   --output contracts.ndjson
@@ -598,7 +583,6 @@ iwcli download \
 
 ```bash
 iwcli download \
-  --profile prod \
   --file query.sql \
   --var day_id=20261205 \
   --output result.csv
@@ -608,7 +592,6 @@ iwcli download \
 
 ```bash
 iwcli download \
-  --profile prod \
   --retry 3 \
   --sql "SELECT * FROM dwt.tt_sales_order_contract_d LIMIT 1000" \
   --output contracts.csv
@@ -623,7 +606,6 @@ iwcli download \
 
 ```bash
 iwcli query run \
-  --profile prod \
   --retry 3 \
   --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 1000"
 ```
@@ -663,7 +645,7 @@ iwcli --version
 
 | 现象 | 可能原因 | 处理 |
 |---|---|---|
-| `Not authenticated for profile prod` | 没登录或 Key 为空 | 执行 `iwcli auth login --profile prod` |
+| `Not authenticated for profile prod` | 没登录或 Key 为空 | 执行 `iwcli auth login` |
 | `invalid_api_key` | Key 错误、过期或已重置 | 到 Web 端重新生成 Key |
 | `api_key_expired` | Key 超过有效期 | 到 Web 端续期或重新生成 |
 | `sql_not_readonly` | SQL 不是只读查询 | 只使用 SELECT 或 WITH 查询 |
@@ -683,17 +665,17 @@ iwcli --version
 ## 13. 快速命令速查
 
 ```bash
-iwcli auth login --profile prod
-iwcli auth status --profile prod
-iwcli auth logout --profile prod
-iwcli tables --profile prod
-iwcli columns dwa.ta_bsc_total_detail_d --profile prod
-iwcli query run --profile prod --sql "SELECT 1 AS value"
-iwcli query run --profile prod --file query.sql --var day_id=20261205
-iwcli query stream --profile prod --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 10000"
-iwcli download --profile prod --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 100" --output result.csv
-iwcli tables --profile prod --no-proxy
-iwcli tables --profile prod --proxy http://proxy.example.com:8080
+iwcli auth login
+iwcli auth status
+iwcli auth logout
+iwcli tables
+iwcli columns dwa.ta_bsc_total_detail_d
+iwcli query run --sql "SELECT 1 AS value"
+iwcli query run --file query.sql --var day_id=20261205
+iwcli query stream --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 10000"
+iwcli download --sql "SELECT * FROM dwa.ta_bsc_total_detail_d LIMIT 100" --output result.csv
+iwcli tables --no-proxy
+iwcli tables --proxy http://proxy.example.com:8080
 ```
 
 ## 14. 附录：所有可用命令
@@ -741,7 +723,7 @@ iwcli tables --profile prod --proxy http://proxy.example.com:8080
 `iwcli` 支持为请求附带实际操作者信息：
 
 ```bash
-iwcli query run --profile prod \
+iwcli query run \
   --operator-no E009 \
   --operator-name 张三 \
   --sql "SELECT 1"

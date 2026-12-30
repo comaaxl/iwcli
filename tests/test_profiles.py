@@ -18,18 +18,19 @@ def test_profile_selection_priority_and_base_url_override(tmp_path) -> None:
     assert selected.base_url == "http://127.0.0.1:9000"
 
     config = ProfilesConfig(tmp_path / "config.json")
+    config.set_base_url("prod", "https://prod.example.com")
     config.set_base_url("test", "http://test.example.com")
     from_environment = resolve_profile(
         None,
         environ={"WAREHOUSE_PROFILE": "test"},
         config_path=config.path,
     )
-    assert from_environment.name == "test"
-    assert from_environment.base_url == "http://test.example.com"
+    assert from_environment.name == "prod"
+    assert from_environment.base_url == "https://prod.example.com"
 
-    default = resolve_profile(None, environ={}, config_path=tmp_path / "config.json")
-    assert default.name == "dev"
-    assert default.base_url == "http://127.0.0.1:8000"
+    default = resolve_profile(None, environ={}, config_path=config.path)
+    assert default.name == "prod"
+    assert default.base_url == "https://prod.example.com"
 
 
 def test_config_file_overrides_builtin_defaults_for_every_profile(tmp_path) -> None:

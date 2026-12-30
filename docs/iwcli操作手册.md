@@ -20,22 +20,26 @@
 
 API Key 是个人凭据，不要发到群里、写进代码或提交到 Git。
 
+未指定 `--profile` 时默认使用 `prod`。
+
 默认服务地址：
 
 | Profile | 默认地址 | 适用 |
 |---|---|---|
 | `dev` | `http://127.0.0.1:8000` | 本机开发服务 |
-| `prod` | 未设置 | 测试环境 |
+| `test` | 未设置 | 测试环境 |
 | `prod` | 未设置 | 生产环境 |
 
 三个 profile 的地址都可以改成你们自己的环境：
 
 ```bash
 iwcli profile set dev http://127.0.0.1:8000
-iwcli profile set prod https://你的测试环境地址
-iwcli profile set prod https://你的生产地址
+iwcli profile set test https://你的测试环境地址
+iwcli profile set https://你的生产地址
 iwcli profile list
 ```
+
+`profile set` 省略 profile 名称时默认设置 `prod`。
 
 这些配置会保存到本机配置目录下的 `config.json`。也可以临时覆盖当前 profile，环境变量优先级最高：
 
@@ -272,7 +276,6 @@ iwcli auth logout --profile prod
 
 ```bash
 export WAREHOUSE_API_KEY="你的APIKey"
-export WAREHOUSE_PROFILE=prod
 iwcli tables
 ```
 
@@ -758,7 +761,7 @@ iwcli query run --profile prod \
 | 命令 | 作用 | 对应服务端接口 | 常用选项 |
 |---|---|---|---|
 | `iwcli profile list` | 查看 profile 地址 | 无，仅读取本地配置 | 无 |
-| `iwcli profile set <name> <base_url>` | 设置 profile 地址、代理或恢复直连 | 无，仅修改本地配置 | `--proxy`、`--no-proxy` |
+| `iwcli profile set [name] <base_url>` | 设置 profile 地址、代理或恢复直连；省略 name 默认 `prod` | 无，仅修改本地配置 | `--proxy`、`--no-proxy` |
 | `iwcli update --check` | 检查新版本 | 无 Warehouse 接口；如配置更新源，则访问外部更新地址 | 无 |
 
 ### 输出格式一览

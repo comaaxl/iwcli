@@ -30,14 +30,16 @@ make install
 
 ## Profile
 
-`dev` 默认指向本机 `http://127.0.0.1:8000`；`test` 和 `prod` 默认未设置，需要先配置地址：
+未指定 `--profile` 时默认使用 `prod`。`dev` 默认指向本机 `http://127.0.0.1:8000`；`test` 和 `prod` 默认未设置地址，需要先配置：
 
 ```bash
 iwcli profile set dev http://127.0.0.1:8000
 iwcli profile set test https://你的测试环境地址
-iwcli profile set prod https://你的生产地址
+iwcli profile set https://你的生产地址
 iwcli profile list
 ```
+
+`profile set` 省略 profile 名称时默认设置 `prod`。
 
 也可以临时用 `WAREHOUSE_BASE_URL` 覆盖当前 profile，优先级高于配置文件。
 

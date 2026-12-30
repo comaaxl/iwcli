@@ -165,7 +165,7 @@ def resolve_profile(
     proxy_override: str | None = None,
     no_proxy: bool = False,
 ) -> Profile:
-    selected = name or environ.get("WAREHOUSE_PROFILE") or "dev"
+    selected = name or "prod"
     if selected not in _DEFAULT_BASE_URLS:
         raise ProfileError(f"Unknown profile: {selected}")
 

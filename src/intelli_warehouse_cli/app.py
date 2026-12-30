@@ -152,15 +152,21 @@ def create_app(
 
     @profile_app.command("set")
     def profile_set(
-        name: Annotated[str, typer.Argument()],
-        base_url: Annotated[str, typer.Argument()],
+        name_or_url: Annotated[str, typer.Argument()],
+        base_url: Annotated[str | None, typer.Argument()] = None,
         proxy: ProxyOption = None,
         no_proxy: NoProxyOption = False,
     ) -> None:
         _validate_proxy_options(proxy, no_proxy)
+        if base_url is None:
+            name = "prod"
+            resolved_base_url = name_or_url
+        else:
+            name = name_or_url
+            resolved_base_url = base_url
         config = ProfilesConfig()
         try:
-            config.set_base_url(name, base_url)
+            config.set_base_url(name, resolved_base_url)
             if proxy is not None:
                 config.set_proxy(name, proxy)
             elif no_proxy:
@@ -205,7 +211,7 @@ def create_app(
 
     @auth_app.command("login")
     def auth_login(
-        profile: Annotated[str, typer.Option("--profile")] = "dev",
+        profile: Annotated[str, typer.Option("--profile")] = "prod",
         stdin: Annotated[bool, typer.Option("--stdin")] = False,
         proxy: ProxyOption = None,
         no_proxy: NoProxyOption = False,
@@ -243,7 +249,7 @@ def create_app(
 
     @auth_app.command("status")
     def auth_status(
-        profile: Annotated[str, typer.Option("--profile")] = "dev",
+        profile: Annotated[str, typer.Option("--profile")] = "prod",
     ) -> None:
         credential = store_factory(profile).resolve()
         if credential is None:
@@ -253,14 +259,14 @@ def create_app(
 
     @auth_app.command("logout")
     def auth_logout(
-        profile: Annotated[str, typer.Option("--profile")] = "dev",
+        profile: Annotated[str, typer.Option("--profile")] = "prod",
     ) -> None:
         store_factory(profile).delete()
         typer.echo(f"Removed credentials for profile {profile}; other profiles are unchanged")
 
     @app.command("tables")
     def tables_command(
-        profile: Annotated[str, typer.Option("--profile")] = "dev",
+        profile: Annotated[str, typer.Option("--profile")] = "prod",
         output_format: Annotated[str | None, typer.Option("--format")] = None,
         output_path: Annotated[Path | None, typer.Option("--output")] = None,
         force: Annotated[bool, typer.Option("--force")] = False,
@@ -297,7 +303,7 @@ def create_app(
     @app.command("columns")
     def columns_command(
         table: Annotated[str, typer.Argument()],
-        profile: Annotated[str, typer.Option("--profile")] = "dev",
+        profile: Annotated[str, typer.Option("--profile")] = "prod",
         output_format: Annotated[str | None, typer.Option("--format")] = None,
         output_path: Annotated[Path | None, typer.Option("--output")] = None,
         force: Annotated[bool, typer.Option("--force")] = False,
@@ -343,7 +349,7 @@ def create_app(
         query_id: Annotated[str | None, typer.Option("--query-id")] = None,
         output_path: Annotated[Path | None, typer.Option("--output")] = None,
         force: Annotated[bool, typer.Option("--force")] = False,
-        profile: Annotated[str, typer.Option("--profile")] = "dev",
+        profile: Annotated[str, typer.Option("--profile")] = "prod",
         proxy: ProxyOption = None,
         no_proxy: NoProxyOption = False,
         operator_no: OperatorNoOption = None,
@@ -407,7 +413,7 @@ def create_app(
         variables: Annotated[list[str] | None, typer.Option("--var")] = None,
         vars_file: Annotated[Path | None, typer.Option("--vars-file")] = None,
         query_id: Annotated[str | None, typer.Option("--query-id")] = None,
-        profile: Annotated[str, typer.Option("--profile")] = "dev",
+        profile: Annotated[str, typer.Option("--profile")] = "prod",
         proxy: ProxyOption = None,
         no_proxy: NoProxyOption = False,
         operator_no: OperatorNoOption = None,
@@ -464,7 +470,7 @@ def create_app(
         vars_file: Annotated[Path | None, typer.Option("--vars-file")] = None,
         force: Annotated[bool, typer.Option("--force")] = False,
         retries: Annotated[int, typer.Option("--retry")] = 0,
-        profile: Annotated[str, typer.Option("--profile")] = "dev",
+        profile: Annotated[str, typer.Option("--profile")] = "prod",
         proxy: ProxyOption = None,
         no_proxy: NoProxyOption = False,
         operator_no: OperatorNoOption = None,
